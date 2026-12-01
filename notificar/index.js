@@ -27,8 +27,31 @@ const arr = (v) => (Array.isArray(v) ? v : v ? [v] : []);
 const membroDe = (u) => (TEAM.includes(u.membro) ? u.membro : TEAM.find((p) => p.toLowerCase() === String(u.nome || '').trim().split(/\s+/)[0].toLowerCase()) || '');
 const ehAdm = (u) => u.papel === 'adm' || String(u.email || '').toLowerCase() === ADMIN_EMAIL;
 
-async function jaFoi(id) { return (await db.collection('avisos').doc(id).get()).exists; }
-async function marcar(id) { await db.collection('avisos').doc(id).set({ em: new Date().toISOString() }); }
+// "Já avisei isso?" — o que já foi avisado nunca deixa de ter sido, então a lista fica guardada em UM documento (config/avisosVistos)
+// e é lida uma vez por rodada. Antes, cada aviso era conferido um a um a cada rodada e isso gastava a maior parte das leituras do Firestore.
+let vistos = null, vistosSujo = false;
+async function carregarVistos() {
+  if (vistos) return;
+  const d = (await db.collection('config').doc('avisosVistos').get()).data() || {};
+  vistos = new Set(Array.isArray(d.k) ? d.k : []);
+}
+async function jaFoi(id) {
+  await carregarVistos();
+  if (vistos.has(id)) return true;
+  const e = (await db.collection('avisos').doc(id).get()).exists;
+  if (e) { vistos.add(id); vistosSujo = true; }
+  return e;
+}
+async function marcar(id) {
+  await db.collection('avisos').doc(id).set({ em: new Date().toISOString() });
+  await carregarVistos(); vistos.add(id); vistosSujo = true;
+}
+async function salvarVistos() {
+  if (!vistos || !vistosSujo) return;
+  vistosSujo = false;
+  try { await db.collection('config').doc('avisosVistos').set({ k: [...vistos].slice(-8000), em: new Date().toISOString() }); }
+  catch (e) { vistosSujo = true; console.error('Avisos (cache):', e.message); }
+}
 
 async function enviar(u, title, body, storyId) {
   const tokens = arr(u.tokens);
@@ -397,7 +420,7 @@ async function plantao() {
   while (Date.now() < FIM) {
     const prevPend = require('./previas').pendentes(apDocs);
     await espera((prevPend ? 8 : (Number(process.env.PLANTAO_SEG) || 20)) * 1e3); // com vídeo convertendo, confere mais vezes
-    if (Date.now() - ultBat > 120e3) { ultBat = Date.now(); await batimento(); }
+    if (Date.now() - ultBat > 120e3) { ultBat = Date.now(); await batimento(); await salvarVistos(); }
     const agoraIso = agoraIsoFn();
     if (pedLeg.length) { const l = pedLeg; pedLeg = []; try { await require('./legendas').processar({ db, agoraIso, pedidos: l }); } catch (e) { console.error('Legendas:', e.message); } }
     if (pedRes.length) { const l = pedRes; pedRes = []; try { await require('./resultados').processar({ db, agoraIso, pedidos: l }); } catch (e) { console.error('Resultados:', e.message); } }
@@ -418,7 +441,7 @@ async function plantao() {
 }
 
 (async () => {
-  await rodada();
+  try { await rodada(); } finally { await salvarVistos(); }
   if (MODO !== 'auto' || !noHorario()) return;
   await plantao();
   // avisa o workflow para chamar a próxima rodada (só se ainda estiver no horário de plantão)
