@@ -182,6 +182,12 @@ service cloud.firestore {
     // Postagens: lista de páginas/Instagram e últimos posts (quem grava é o robô)
     match /metaPaginas/{id} { allow read: if ativo(); allow write: if false; }
     match /metaIG/{id} { allow read: if ativo(); allow write: if false; }
+    // Resultados por cliente: o app pede a atualização ("resultadosPedidos") e o robô grava os números ("resultados")
+    match /resultados/{id} { allow read: if ativo(); allow write: if false; }
+    match /resultadosPedidos/{id} {
+      allow read: if ativo();
+      allow create, update: if ativo() && request.resource.data.keys().hasOnly(['loja', 'status', 'em']) && request.resource.data.status == 'pedido' && request.resource.data.loja == id;
+    }
     // Tráfego pago: o robô grava; sócios leem; Adm só pode vincular a conta a uma loja
     match /anuncios/{id} { allow read: if financeiro(); allow update: if adm() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['loja']); }
     match /anunciosMeta/{id} { allow read: if financeiro(); }

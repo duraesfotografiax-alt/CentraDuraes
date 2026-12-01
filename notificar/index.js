@@ -79,6 +79,7 @@ async function rodada() {
   // Posts que o cliente aprovou entram sozinhos na fila (lojas com "Agendar sozinho ao aprovar" ligado)
   try { await require('./legendas').processar({ db, agoraIso: agoraIso0 }); } catch (e) { console.error('Legendas:', e.message); }
   try { await require('./audios').processar({ db }); } catch (e) { console.error('Músicas:', e.message); }
+  try { await require('./resultados').processar({ db, agoraIso: agoraIso0 }); } catch (e) { console.error('Resultados:', e.message); }
   try { await require('./previas').processar({ db, baixar: pub.baixar }); } catch (e) { console.error('Prévias:', e.message); }
   try { await require('./previas').preConverter({ db }); } catch (e) { console.error('Prévias antecipadas:', e.message); }
   try { await require('./youtube').trocarCodigos({ db, usuarios, enviar, ehAdm, agoraIso: agoraIso0 }); } catch (e) { console.error('YouTube:', e.message); }
@@ -358,6 +359,10 @@ async function plantao() {
   const unsubLeg = db.collection('legendas').where('status', '==', 'pedido').onSnapshot(
     (sn) => { pedLeg = sn.docs.map((d) => ({ id: d.id, ...d.data() })); },
     (e) => console.error('Plantão (legendas):', e.message));
+  let pedRes = [];
+  const unsubRes = db.collection('resultadosPedidos').where('status', '==', 'pedido').onSnapshot(
+    (sn) => { pedRes = sn.docs.map((d) => ({ id: d.id, ...d.data() })); },
+    (e) => console.error('Plantão (resultados):', e.message));
   let apDocs = [], ultPrev = 0, ultPre = Date.now();
   let prontosDocs = null; // cards "pronto": uma escuta (lê só o que muda) em vez de reler todos a cada minuto
   const unsubPr = db.collection('posts').where('status', '==', 'pronto').onSnapshot(
@@ -395,6 +400,7 @@ async function plantao() {
     if (Date.now() - ultBat > 120e3) { ultBat = Date.now(); await batimento(); }
     const agoraIso = agoraIsoFn();
     if (pedLeg.length) { const l = pedLeg; pedLeg = []; try { await require('./legendas').processar({ db, agoraIso, pedidos: l }); } catch (e) { console.error('Legendas:', e.message); } }
+    if (pedRes.length) { const l = pedRes; pedRes = []; try { await require('./resultados').processar({ db, agoraIso, pedidos: l }); } catch (e) { console.error('Resultados:', e.message); } }
     if (pedAud.length) { const l = pedAud; pedAud = []; try { await require('./audios').processar({ db, pedidos: l }); } catch (e) { console.error('Músicas:', e.message); } }
     if (pedAS) { pedAS = 0; try { await require('./assinaturas')({ db, usuarios: await carregarUsuarios(), enviar, ehAdm }); } catch (e) { console.error('Assinaturas:', e.message); } }
     if (pedAG) { pedAG = 0; try { const us = await carregarUsuarios(); await require('./agenda').trocarCodigos({ db, usuarios: us, enviar, ehAdm }); await require('./agenda').sincronizar({ db, hoje: agoraIso.slice(0, 10) }); } catch (e) { console.error('Google Agenda:', e.message); } }
@@ -408,7 +414,7 @@ async function plantao() {
     console.log(`Plantão: ${vencidos.length} post(s) na hora, publicando`);
     try { await pub.publicarAgendados({ db, usuarios: await carregarUsuarios(), enviar, ehAdm, membroDe, agoraIso }); } catch (e) { console.error('Plantão:', e.message); }
   }
-  unsub(); unsubLeg(); unsubTT(); unsubYT(); unsubAG(); unsubAS(); unsubAp(); unsubAud(); unsubPr();
+  unsub(); unsubLeg(); unsubRes(); unsubTT(); unsubYT(); unsubAG(); unsubAS(); unsubAp(); unsubAud(); unsubPr();
 }
 
 (async () => {
