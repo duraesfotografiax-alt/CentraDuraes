@@ -4020,7 +4020,7 @@ function formAuto(pst){const l=S.lojas.find(x=>x.id===pst.loja),pg=pagDaLoja(l);
         const algumaV=ok.some(r=>r.vert);marca('#auIG',algumaV);marca('#auFB',algumaV);marca('#auTT',algumaV);marca('#auYT',true);
         const yf=q('#auYTF');if(yf)yf.value=ok[0].vert?'short':'video';const yt=q('#auYTT');if(yt&&ok[0].ytTitulo)yt.value=ok[0].ytTitulo;
         sheet.querySelectorAll('#auLegs textarea').forEach(x=>{if(legs[x.dataset.lg]!==undefined)x.value=legs[x.dataset.lg]});
-        serie();sheet.querySelectorAll('#auLegs textarea').forEach(x=>{if(legs[x.dataset.lg]!==undefined)x.value=legs[x.dataset.lg]});cont();toast(ok.length+' legendas colocadas, cada vídeo com as suas plataformas. Confira antes de agendar.');return}
+        serie();sheet.querySelectorAll('#auLegs textarea').forEach(x=>{if(legs[x.dataset.lg]!==undefined)x.value=legs[x.dataset.lg]});cont();toast(ok.map((r,i)=>(i+1)+'. '+(r.vert?'vertical → legenda':'horizontal → descrição do YouTube')+' ('+r.legenda.length+' caracteres)').join(' · ')+'. Confira antes de agendar.');return}
       const r=await legendaArquivo(pst,escolhidos[0]);q('#auLeg').value=r.legenda;
       /* horizontal = só YouTube (vídeo comum) · vertical = todas as plataformas (YouTube como Short) */
       marca('#auIG',r.vert);marca('#auFB',r.vert);marca('#auTT',r.vert);marca('#auYT',true);
@@ -4039,7 +4039,9 @@ function formAuto(pst){const l=S.lojas.find(x=>x.id===pst.loja),pg=pagDaLoja(l);
   const itemCfg={};(pst.fila||[]).forEach(x=>{const a=(pst.arquivos||[])[x.i];if(a&&x.plat)itemCfg[a.id]={plat:x.plat,ytForm:x.ytForm||'',ytTitulo:x.ytTitulo||''}});
   const rotPlat=c=>{if(!c)return '';const n=[c.plat.ig&&'Instagram',c.plat.fb&&'Facebook',c.plat.tt&&'TikTok',c.plat.yt&&'YouTube'].filter(Boolean);return n.length===1&&c.plat.yt?'só YouTube':n.join(' · ')};
   let horasEd={};
-  const horarios=()=>{const ini=q('#auJa').checked?agoraLocal():q('#auQ').value,fim=q('#auFim').value;if(!(ini&&fim&&fim>ini))return null;return distribuirDia(ini,fim,escolhidos.length).map((t,i)=>horasEd[i]||t)};
+  const horarios=()=>{const ja=q('#auJa').checked,ini=ja?agoraLocal():q('#auQ').value;let fim=q('#auFim').value;
+    if(ja&&(!fim||fim<=ini)){const d=new Date(Date.now()+10*60e3);fim=iso(d)+'T'+pad(d.getHours())+':'+pad(d.getMinutes());q('#auFim').value=fim} /* publicar agora: o último sai 10 min depois */
+    if(!(ini&&fim&&fim>ini))return null;return distribuirDia(ini,fim,escolhidos.length).map((t,i)=>horasEd[i]||t)};
   const serie=()=>{const s=ehSerie();q('#auSerieW').hidden=!s;q('#auTodos').hidden=!(SER()&&lista.length>1);if(!s)return;
     if(!q('#auFim').value&&q('#auQ').value){const d=new Date(q('#auQ').value);d.setDate(d.getDate()+escolhidos.length-1);if(escolhidos.length>1)q('#auFim').value=iso(d)+'T'+pad(d.getHours())+':'+pad(d.getMinutes())}
     const hs=horarios(),tx=q('#auSerieTx');pintaLegs(hs);
