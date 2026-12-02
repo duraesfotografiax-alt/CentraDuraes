@@ -115,7 +115,8 @@ async function rodada() {
   const roboDoc = ((await db.collection('config').doc('robo').get()).data()) || {};
   const fazHora = MODO === 'meta' || MODO === 'paginas' || ((min % 60) < 10 && roboDoc.horaFeita !== horaChave);
   if (fazHora && process.env.META_TOKEN) await db.collection('config').doc('robo').set({ horaFeita: horaChave }, { merge: true });
-  if (process.env.META_TOKEN && fazHora && MODO !== 'paginas') {
+  // Tráfego pago desligado para poupar leituras (religar com TRAFEGO_ATIVO=1 no workflow); a lista de Páginas continua sendo atualizada.
+  if (process.env.META_TOKEN && fazHora && MODO !== 'paginas' && (process.env.TRAFEGO_ATIVO === '1' || MODO === 'meta')) {
     try { await require('./meta')({ db, usuarios, enviar, jaFoi, marcar, ehAdm, hoje, agoraIso: agoraIso0 }); }
     catch (e) { console.error('Meta:', e.message); await db.collection('anunciosMeta').doc('estado').set({ atualizadoEm: agoraIso0, erro: String(e.message).slice(0, 300) }, { merge: true }); }
   }
@@ -125,7 +126,8 @@ async function rodada() {
   if (MODO === 'meta' || MODO === 'paginas') return;
 
   // Pasta Prontos: vídeo/foto exportado no Drive vira card em "Para programar" sozinho
-  try { await require('./prontos')({ db, agoraIso: agoraIso0, hoje }); } catch (e) { console.error('Prontos:', e.message); }
+  // Desligado para poupar leituras do Firestore (a conferência é manual, pelo botão no app). Para religar: PRONTOS_AUTO=1 no workflow.
+  if (process.env.PRONTOS_AUTO === '1') { try { await require('./prontos')({ db, agoraIso: agoraIso0, hoje }); } catch (e) { console.error('Prontos:', e.message); } }
   // Entregas da Durães: material exportado na pasta de um cliente vira "Entrega pronta" (galeria para o cliente)
   try { await require('./previas').revalidar({ db }); } catch (e) { console.error('Prévias (revalidar):', e.message); }
   try { await require('./entregas')({ db, usuarios, enviar, ehAdm, membroDe }); } catch (e) { console.error('Entregas:', e.message); }
