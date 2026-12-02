@@ -3432,6 +3432,42 @@ async function sincProntosTodos(manual){
   if(manual)toast(total?total+' conteúdo'+(total>1?'s novos':' novo')+' em Para programar':'Nada novo nas pastas Prontos ('+qtd+' cliente'+(qtd===1?'':'s')+')');
 }
 document.addEventListener('click',e=>{const b=e.target.closest('#btnConfTodos');if(!b||b.disabled)return;const t=b.innerHTML;b.disabled=true;b.textContent='Conferindo…';sincProntosTodos(true).finally(()=>{b.disabled=false;b.innerHTML=t})});
+/* Legenda pelo arquivo .txt: lê, no Drive, o .txt de legendas que está na pasta do vídeo (ou até 2 pastas acima) e acha o episódio pelo nome do arquivo.
+   Vídeo "horizontal" = bloco do YouTube (título + descrição); "vertical" = bloco Shorts/Reels/TikTok/Facebook (título do Shorts + legenda). Roda no navegador: não gasta IA nem leituras do robô. */
+function lgParse(txt){
+  const eps={};let cur=null;
+  for(const ln of String(txt||'').replace(/\r/g,'').split('\n')){
+    const m=ln.match(/^\s*EP\.?\s*0*(\d+)\s*[-–—:]\s*(.*)$/i);
+    if(m){cur=eps[+m[1]]={nome:m[2].trim(),yt:[],vert:[]};cur.sec=null;continue}
+    if(/^\s*=+\s*$/.test(ln)||!cur)continue;
+    if(/^\s*YOUTUBE\b/i.test(ln)){cur.sec='yt';continue}
+    if(/^\s*(SHORTS|REELS|TIKTOK|FACEBOOK|INSTAGRAM)\b/i.test(ln)&&/\//.test(ln)){cur.sec='vert';continue}
+    if(cur.sec)cur[cur.sec].push(ln)}
+  const depois=(ls,re)=>{const i=ls.findIndex(x=>re.test(x));if(i<0)return '';const ini=ls[i].replace(re,'').trim();return [ini].concat(ls.slice(i+1)).join('\n').trim()};
+  const titulo=ls=>{const x=ls.find(y=>/^\s*T[ií]tulo[^:]*:/i.test(y));return x?x.replace(/^\s*T[ií]tulo[^:]*:\s*/i,'').trim():''};
+  for(const k of Object.keys(eps)){const e=eps[k];
+    e.ytB={titulo:titulo(e.yt),descricao:depois(e.yt,/^\s*Descri[cç][aã]o\s*:/i)};
+    e.vertB={titulo:titulo(e.vert),legenda:depois(e.vert,/^\s*Legenda\s*:/i)}}
+  return eps}
+async function legendaArquivo(P){
+  const id=driveId(P.drive);if(!id)throw new Error('Este conteúdo não tem arquivo do Drive.');
+  const l=S.lojas.find(x=>x.id===P.loja)||{};
+  const info=await(await gfetch(DAPI+'/files/'+id+'?fields=id,name,parents,videoMediaMetadata(width,height)&supportsAllDrives=true')).json();
+  const nome=(info.name||'')+' '+(P.titulo||''),mEp=nome.match(/\bep\.?\s*0*(\d+)/i);
+  if(!mEp)throw new Error('Não achei o número do episódio no nome do arquivo (ex.: ep04_gratidao_vertical).');
+  const n=+mEp[1],nm=nome.toLowerCase();let vert;if(/horizontal/.test(nm))vert=false;else if(/vertical/.test(nm))vert=true;else{const v=info.videoMediaMetadata;vert=!(v&&v.width>v.height)}
+  let pasta=(info.parents||[])[0],achou=null;const lidas=[];
+  for(let nv=0;nv<3&&pasta&&!achou;nv++){
+    const q="'"+pasta+"' in parents and trashed=false and mimeType!='"+FOLDER+"' and (mimeType='text/plain' or name contains 'txt')";
+    const j=await(await gfetch(DAPI+'/files?q='+encodeURIComponent(q)+'&fields=files(id,name,modifiedTime)&pageSize=50&supportsAllDrives=true&includeItemsFromAllDrives=true')).json();
+    const txts=(j.files||[]).filter(f=>/\.txt$/i.test(f.name)).sort((a,b)=>(/legenda/i.test(b.name)?1:0)-(/legenda/i.test(a.name)?1:0)||String(b.modifiedTime).localeCompare(String(a.modifiedTime)));
+    for(const f of txts){const t=await(await gfetch(DAPI+'/files/'+f.id+'?alt=media&supportsAllDrives=true')).text();const eps=lgParse(t);if(eps[n]){achou={f,ep:eps[n]};break}lidas.push(f.name)}
+    if(achou||pasta===l.prontosId)break;
+    const pi=await(await gfetch(DAPI+'/files/'+pasta+'?fields=parents&supportsAllDrives=true')).json();pasta=(pi.parents||[])[0]}
+  if(!achou)throw new Error(lidas.length?'Li '+lidas.join(', ')+', mas não achei o EP '+n+' nele.':'Não achei um arquivo .txt de legendas na pasta do vídeo.');
+  const b=vert?achou.ep.vertB:achou.ep.ytB,leg=vert?b.legenda:b.descricao;
+  if(!leg)throw new Error('Achei o EP '+n+' em '+achou.f.name+', mas sem '+(vert?'a Legenda dos vídeos verticais':'a Descrição do YouTube')+'.');
+  return {legenda:leg.slice(0,2200),ytTitulo:(b.titulo||'').slice(0,95),fonte:achou.f.name,ep:'EP '+n+(achou.ep.nome?' - '+achou.ep.nome:''),vert}}
 function ajudaProntos(l){
   sheet.innerHTML='<form novalidate onsubmit="return false" style="max-width:560px"><h2>CapCut → Central · '+esc(l.nome)+'</h2>'+
     '<ol class="rules"><li><b>No computador de edição</b>, instale o <b>Google Drive para computador</b> e entre com a conta da empresa. O Drive aparece como uma pasta no Windows (ex.: <b>G:</b>).</li>'+
@@ -3599,8 +3635,8 @@ function renderClientes(){
       (p.tar&&p.status==='pronto'?(()=>{const T=(S.tar||[]).find(t=>t.id===p.tar);return T?'<span class="hint">Serviço: '+esc(T.titulo)+(T.entregueAuto?' · passou para Entregue sozinho':'')+'</span>':''})():'')+
       (p.status!=='publicado'&&semLegenda(p)?'<span class="chip late">Sem legenda</span>':'')+(p.avisoAuto&&p.status==='pronto'?'<span class="chip late" style="white-space:normal">'+esc(p.avisoAuto)+'</span>':'')+(p.pubAviso?'<span class="chip eq" style="white-space:normal">'+esc(p.pubAviso)+'</span>':'')+
       (p.status!=='publicado'?chipAprov(p):'')+
-      (p.status!=='publicado'&&p.tipo!=='stories'&&p.legendaIA&&(p.legendaIA.opcoes||[]).length?'<div class="legia" style="grid-column:1/-1;border:1px solid var(--gold);border-radius:10px;padding:8px 10px;display:grid;gap:6px"><b style="font-size:13px">Legenda sugerida pela IA</b>'+(p.legendaIA.resumo?'<small class="muted">Viu no conteúdo: '+esc(p.legendaIA.resumo)+'</small>':'')+p.legendaIA.opcoes.map((o,i)=>'<div style="display:grid;gap:4px"><div style="white-space:pre-wrap;font-size:13px">'+esc(o)+'</div><span><button class="btn sm primary" data-pact="legusar" data-k="'+i+'" data-id="'+p.id+'">Aprovar e usar</button></span></div>').join('')+'<span><button class="btn sm ghost" data-pact="legdescartar" data-id="'+p.id+'">Dispensar</button></span></div>':'')+
-      '<div class="acts">'+(p.drive&&p.status!=='publicado'&&p.tipo!=='stories'?'<button class="btn sm" data-pact="legvideo" data-id="'+p.id+'" title="A IA assiste o vídeo e escreve a legenda para vocês aprovarem">'+(legLendo(p)?'Lendo o vídeo…':'✨ Legenda pelo vídeo')+'</button>':'')+(p.drive&&p.status!=='publicado'?'<button class="btn sm" data-pact="ver" data-id="'+p.id+'" title="Ver aqui na Central, sem abrir o Drive">'+(['reels','stories'].includes(p.tipo)?'▶ Ver':'🔍 Ver')+'</button>':'')+(p.drive?'<a class="btn sm" href="'+esc(p.drive)+'" target="_blank" rel="noopener">Abrir no Drive</a>':'')+a+'<button class="btn sm ghost" data-pact="editar" data-id="'+p.id+'">Editar</button></div></div>'};
+      (p.status!=='publicado'&&p.tipo!=='stories'&&p.legendaIA&&(p.legendaIA.opcoes||[]).length?'<div class="legia" style="grid-column:1/-1;border:1px solid var(--gold);border-radius:10px;padding:8px 10px;display:grid;gap:6px"><b style="font-size:13px">'+(p.legendaIA.fonte==='txt'?'Legenda do arquivo':'Legenda sugerida pela IA')+'</b>'+(p.legendaIA.resumo?'<small class="muted">'+(p.legendaIA.fonte==='txt'?'Do arquivo: ':'Viu no conteúdo: ')+esc(p.legendaIA.resumo)+'</small>':'')+(p.legendaIA.ytTitulo?'<small class="muted">Título no YouTube: <b>'+esc(p.legendaIA.ytTitulo)+'</b></small>':'')+p.legendaIA.opcoes.map((o,i)=>'<div style="display:grid;gap:4px"><div style="white-space:pre-wrap;font-size:13px">'+esc(o)+'</div><span><button class="btn sm primary" data-pact="legusar" data-k="'+i+'" data-id="'+p.id+'">Aprovar e usar</button></span></div>').join('')+'<span><button class="btn sm ghost" data-pact="legdescartar" data-id="'+p.id+'">Dispensar</button></span></div>':'')+
+      '<div class="acts">'+(p.drive&&p.status!=='publicado'&&p.tipo!=='stories'?'<button class="btn sm" data-pact="legtxt" data-id="'+p.id+'" title="Lê o arquivo .txt de legendas que está na pasta do vídeo, no Drive">📄 Legenda do arquivo</button>':'')+(p.drive&&p.status!=='publicado'&&p.tipo!=='stories'?'<button class="btn sm" data-pact="legvideo" data-id="'+p.id+'" title="A IA assiste o vídeo e escreve a legenda para vocês aprovarem">'+(legLendo(p)?'Lendo o vídeo…':'✨ Legenda pelo vídeo')+'</button>':'')+(p.drive&&p.status!=='publicado'?'<button class="btn sm" data-pact="ver" data-id="'+p.id+'" title="Ver aqui na Central, sem abrir o Drive">'+(['reels','stories'].includes(p.tipo)?'▶ Ver':'🔍 Ver')+'</button>':'')+(p.drive?'<a class="btn sm" href="'+esc(p.drive)+'" target="_blank" rel="noopener">Abrir no Drive</a>':'')+a+'<button class="btn sm ghost" data-pact="editar" data-id="'+p.id+'">Editar</button></div></div>'};
   body.innerHTML='<div class="lojahead"><span class="ini">'+esc((l.nome||'?').charAt(0).toUpperCase())+'</span><div style="flex:1;min-width:0"><b>'+esc(l.nome)+'</b>'+(ig?'<a href="https://instagram.com/'+encodeURIComponent(ig)+'" target="_blank" rel="noopener">@'+esc(ig)+'</a> · ':'')+'<span class="hint">Postagem: '+esc(l.postagem||'Vanessa')+'</span>'+(S.fin&&adsDaLoja(l.id).length?(()=>{const cs=adsDaLoja(l.id).flatMap(a=>a.campanhas||[]);const at=cs.filter(k=>k.status==='ACTIVE').length,me=cs.reduce((s,k)=>s+(k.gastoMes||0),0);return ' · <a href="#" data-tabm="trafego" style="color:var(--pos)">Tráfego: '+at+' ativa'+(at===1?'':'s')+' · '+$(me)+' no mês</a>'})():'')+'</div>'+(S.adm?'<button class="btn sm ghost" data-edit-loja>Editar cliente</button><button class="btn sm ghost danger" data-loja-rem="'+l.id+'">Remover</button>':'')+'</div>'+prontosBox(l)+blocoIG(l)+
     '<div class="pipe p5">'+
     col('Em produção','#FF6A1F',prod.length,prod.map(t=>'<div class="post" data-open="'+t.id+'" style="cursor:pointer"><div class="t">'+esc(t.titulo)+'</div><div class="meta"><span>'+(ETAPAS.find(e=>e[0]===(t.etapa||'agendar'))||ETAPAS[0])[1]+' · '+dCurta(t.data)+'</span><span>Edição: '+esc(nomes(t.edicao))+'</span></div>'+(prazoChip(t)||'')+'</div>').join(''),'Nada em produção. Trabalhos da Produção com este cliente aparecem aqui.')+
@@ -3778,12 +3814,15 @@ async function postAcao(b){const id=b.dataset.id,k=b.dataset.pact,P=S.posts.find
     try{await write(()=>store.update('tar',T.id,{etapa:'edicao',entregueEm:'',entregueAuto:false}));for(const x of irmaos)await write(()=>store.update('posts',x.id,{status:'descartado'}))}catch(_){return}
     toast('Serviço "'+T.titulo+'" voltou para Em edição'+(irmaos.length?' · '+irmaos.length+' conteúdo'+(irmaos.length>1?'s saíram':' saiu')+' de Para programar':''));return}
   if(k==='aprovar'&&P){try{await token()}catch(er){toast(er.message);return}enviarAprovacao([P],S.lojas.find(x=>x.id===P.loja)||{id:P.loja,nome:lojaNome(P.loja)});return}
+  if(k==='legtxt'&&P){const t0=b.textContent;b.disabled=true;b.textContent='Lendo…';
+    try{await token();const r=await legendaArquivo(P);await write(()=>store.update('posts',P.id,{legendaIA:{opcoes:[r.legenda],fonte:'txt',resumo:r.ep+' · '+r.fonte,ytTitulo:r.ytTitulo,em:agoraLocal()}}));toast('Legenda do '+r.ep+' encontrada. Confira e aprove.')}
+    catch(er){toast(er.message||'Não deu certo')}finally{b.disabled=false;b.textContent=t0}return}
   if(k==='legvideo'&&P){if(legLendo(P)){toast('A IA já está lendo este vídeo. Aguarde.');return}
     const l=S.lojas.find(x=>x.id===P.loja)||{id:P.loja,nome:lojaNome(P.loja)};
     try{await write(()=>store.update('posts',P.id,{legendaIA:{gerando:true,em:agoraLocal()}}))}catch(_){return}
     toast('A IA está assistindo o vídeo… leva de 1 a 3 minutos. Pode seguir usando a Central.');
     gerarLegendaIA(l,{titulo:P.titulo,tipo:P.tipo,nota:'',drive:P.drive,postId:P.id,modo:'video'},()=>{toast('Legenda pronta para aprovar: '+(P.titulo||''))},er=>{store.update('posts',P.id,{legendaIA:FieldValue_del()}).catch(()=>{});toast(er)});return}
-  if(k==='legusar'&&P&&P.legendaIA){const o=(P.legendaIA.opcoes||[])[+b.dataset.k];if(!o)return;try{await write(()=>store.update('posts',P.id,{legenda:o,legendaIA:FieldValue_del(),legendaAprovadaPor:meuMembro()||(S.me&&S.me.nome)||''}))}catch(_){return}toast('Legenda aprovada e colocada no conteúdo');return}
+  if(k==='legusar'&&P&&P.legendaIA){const o=(P.legendaIA.opcoes||[])[+b.dataset.k];if(!o)return;try{await write(()=>store.update('posts',P.id,Object.assign({legenda:o,legendaIA:FieldValue_del(),legendaAprovadaPor:meuMembro()||(S.me&&S.me.nome)||''},P.legendaIA.ytTitulo?{ytTitulo:P.legendaIA.ytTitulo}:{})))}catch(_){return}toast('Legenda aprovada e colocada no conteúdo');return}
   if(k==='legdescartar'&&P){try{await write(()=>store.update('posts',P.id,{legendaIA:FieldValue_del()}))}catch(_){return}return}
   if(k==='anuncio'&&P){try{await write(()=>store.update('posts',P.id,{status:'publicado',destino:'anuncio',publicadoEm:agoraLocal(),link:''}))}catch(_){return}toast('Movido para a coluna Anúncios');return}
   if(k==='anuncioDesfaz'&&P){try{await write(()=>store.update('posts',P.id,{status:'pronto',destino:'',publicadoEm:''}))}catch(_){return}toast('Voltou para Para programar');return}
