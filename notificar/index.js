@@ -103,6 +103,13 @@ async function rodada() {
   try { await require('./legendas').processar({ db, agoraIso: agoraIso0 }); } catch (e) { console.error('Legendas:', e.message); }
   try { await require('./audios').processar({ db }); } catch (e) { console.error('Músicas:', e.message); }
   try { await require('./resultados').processar({ db, agoraIso: agoraIso0 }); } catch (e) { console.error('Resultados:', e.message); }
+  // Rodada leve: o que é urgente (postagens, legendas, músicas, resultados) roda a cada ~10 min.
+  // O resto (avisos, entregas, aprovações, agenda, autoagendar...) roda no máximo a cada 30 min, para poupar leituras do Firestore (plano gratuito).
+  if (MODO === 'auto') {
+    const rd = ((await db.collection('config').doc('robo').get()).data()) || {};
+    if (rd.pesadaEm && Date.now() - Date.parse(rd.pesadaEm) < 25 * 60e3) { console.log('Rodada leve (a completa roda a cada 30 min).'); return; }
+    await db.collection('config').doc('robo').set({ pesadaEm: new Date().toISOString() }, { merge: true });
+  }
   try { await require('./previas').processar({ db, baixar: pub.baixar }); } catch (e) { console.error('Prévias:', e.message); }
   try { await require('./previas').preConverter({ db }); } catch (e) { console.error('Prévias antecipadas:', e.message); }
   try { await require('./youtube').trocarCodigos({ db, usuarios, enviar, ehAdm, agoraIso: agoraIso0 }); } catch (e) { console.error('YouTube:', e.message); }
@@ -389,10 +396,8 @@ async function plantao() {
     (sn) => { pedRes = sn.docs.map((d) => ({ id: d.id, ...d.data() })); },
     (e) => console.error('Plantão (resultados):', e.message));
   let apDocs = [], ultPrev = 0, ultPre = Date.now();
-  let prontosDocs = null; // cards "pronto": uma escuta (lê só o que muda) em vez de reler todos a cada minuto
-  const unsubPr = db.collection('posts').where('status', '==', 'pronto').onSnapshot(
-    (sn) => { prontosDocs = sn.docs.map((d) => ({ id: d.id, ...d.data() })); },
-    (e) => console.error('Plantão (prontos):', e.message));
+  let prontosDocs = null; // antes: escuta de todos os cards "pronto" a cada plantão (centenas de leituras). Desligada para poupar leituras: as prévias antecipadas ficam paradas.
+  const unsubPr = () => {};
   const unsubAp = db.collection('aprovacoes').orderBy('criadoEm', 'desc').limit(20).onSnapshot(
     (sn) => { apDocs = sn.docs.map((d) => ({ id: d.id, ...d.data() })); },
     (e) => console.error('Plantão (aprovações):', e.message));
