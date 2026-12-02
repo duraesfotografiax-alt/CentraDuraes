@@ -497,7 +497,9 @@ const nomeItem = (t) => (t === 'reels' ? 'Reels' : t === 'feed' ? 'Post' : 'Stor
 // Série (stories, reels ou fotos): solta só os que já chegaram na hora, um de cada vez
 async function publicarSerie({ db, ref, p, lj, pag, feito, usuarios, enviar, ehAdm, membroDe, agoraIso }) {
   const fila = p.fila.map((x) => Object.assign({}, x));
-  const falta = (x) => (p.pubIG && !x.ig) || (p.pubFB && !x.fb) || (p.pubTT && !x.tt) || (p.pubYT && !x.yt);
+  // cada item da série pode ter as suas próprias plataformas (x.plat), p.ex. horizontal só no YouTube e vertical em todas
+  const pl = (x) => x.plat || { ig: p.pubIG, fb: p.pubFB, tt: p.pubTT, yt: p.pubYT };
+  const falta = (x) => { const o = pl(x); return (o.ig && !x.ig) || (o.fb && !x.fb) || (o.tt && !x.tt) || (o.yt && !x.yt); };
   const avisos = [];
   const erros = [];
   let soltos = 0;
@@ -522,20 +524,20 @@ async function publicarSerie({ db, ref, p, lj, pag, feito, usuarios, enviar, ehA
           throw e;
         }
       };
-      if (p.pubIG && !it.ig) {
+      if (pl(it).ig && !it.ig) {
         try { if (!pag.ig) throw new Error('essa Página não tem Instagram comercial ligado'); const r = await comConversao((v) => igPublicar(pag, tipo, [v], leg, { colab: p.colab, marcar: p.marcar, marcarPos: p.marcarPos, audio: p.audio, capaMs: p.capaMs })); it.ig = r.link || `https://www.instagram.com/${pag.igUser}/`; feito.ig = it.ig; }
         catch (e) { erros.push(`${nomeItem(p.tipo)} ${n} no Instagram: ${e.message}`); }
       }
-      if (p.pubFB && !it.fb) {
+      if (pl(it).fb && !it.fb) {
         try { const r = await comConversao((v) => fbPublicar(pag, tipo, [v], leg)); it.fb = r.link || '-'; feito.fb = r.link || feito.fb || ''; }
         catch (e) { erros.push(`${nomeItem(p.tipo)} ${n} no Facebook: ${e.message}`); }
       }
-      if (p.pubTT && !it.tt) {
+      if (pl(it).tt && !it.tt) {
         try { const r = await ttEnviar({ db, lj, tipo, arqs: [xOrig], legenda: leg }); it.tt = ttMarca(r); feito.tt = feito.tt && feito.tt !== '-' ? feito.tt : it.tt; if (r.aviso && !avisos.includes(r.aviso)) avisos.push(r.aviso); }
         catch (e) { erros.push(`${nomeItem(p.tipo)} ${n} no TikTok: ${e.message.replace(/^TikTok:? ?/, '')}`); }
       }
-      if (p.pubYT && !it.yt) {
-        try { const r = await ytEnviar({ db, lj, tipo, arqs: [xOrig], legenda: leg, titulo: p.titulo, p }); it.yt = r.link || '-'; feito.yt = feito.yt && feito.yt !== '-' ? feito.yt : it.yt; if (r.aviso && !avisos.includes(r.aviso)) avisos.push(r.aviso); }
+      if (pl(it).yt && !it.yt) {
+        try { const r = await ytEnviar({ db, lj, tipo, arqs: [xOrig], legenda: leg, titulo: p.titulo, p: Object.assign({}, p, it.ytForm ? { ytForm: it.ytForm } : {}, it.ytTitulo ? { ytTitulo: it.ytTitulo } : {}) }); it.yt = r.link || '-'; feito.yt = feito.yt && feito.yt !== '-' ? feito.yt : it.yt; if (r.aviso && !avisos.includes(r.aviso)) avisos.push(r.aviso); }
         catch (e) { erros.push(`${nomeItem(p.tipo)} ${n} no YouTube: ${e.message.replace(/^YouTube:? ?/, '')}`); }
       }
       if (erros.length) break;

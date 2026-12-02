@@ -3453,9 +3453,9 @@ async function legendaArquivo(P,arqId){
   const id=arqId||driveId(P.drive);if(!id)throw new Error('Escolha o vídeo em "Arquivos do Drive" (ou abra um conteúdo que tenha arquivo no Drive).');
   const l=S.lojas.find(x=>x.id===P.loja)||{};
   const info=await(await gfetch(DAPI+'/files/'+id+'?fields=id,name,parents,videoMediaMetadata(width,height)&supportsAllDrives=true')).json();
-  const nome=(info.name||'')+' '+(P.titulo||''),mEp=nome.match(/\bep\.?\s*0*(\d+)/i);
+  const ach=(re)=>re.test(info.name||'')?(info.name||''):re.test(P.titulo||'')?(P.titulo||''):'',mEp=(ach(/\bep\.?\s*0*(\d+)/i)||'').match(/\bep\.?\s*0*(\d+)/i);
   if(!mEp)throw new Error('Não achei o número do episódio no nome do arquivo (ex.: ep04_gratidao_vertical).');
-  const n=+mEp[1],nm=nome.toLowerCase();let vert;if(/horizontal/.test(nm))vert=false;else if(/vertical/.test(nm))vert=true;else{const v=info.videoMediaMetadata;vert=!(v&&v.width>v.height)}
+  const n=+mEp[1],nm=(ach(/horizontal|vertical/i)||'').toLowerCase();let vert;if(/horizontal/.test(nm))vert=false;else if(/vertical/.test(nm))vert=true;else{const v=info.videoMediaMetadata;vert=!(v&&v.width>v.height)}
   let pasta=(info.parents||[])[0],achou=null;const lidas=[];
   for(let nv=0;nv<3&&pasta&&!achou;nv++){
     const q="'"+pasta+"' in parents and trashed=false and mimeType!='"+FOLDER+"' and (mimeType='text/plain' or name contains 'txt')";
@@ -4013,9 +4013,17 @@ function formAuto(pst){const l=S.lojas.find(x=>x.id===pst.loja),pg=pagDaLoja(l);
   let modI=+(l&&l.legIdx)||0,avisouLeg=false;
   q('#auMod').onclick=()=>{const ms=modelosLoja(l);if(!ms.length){toast('Esta loja ainda não tem modelos de legenda. Cadastre em Editar cliente.');return}q('#auLeg').value=ms[modI%ms.length];modI++;cont()};
   q('#auTxt').onclick=async()=>{const b=q('#auTxt'),t0=b.textContent;b.disabled=true;b.textContent='Lendo…';
-    try{await token();const r=await legendaArquivo(pst,escolhidos[0]);q('#auLeg').value=r.legenda;
+    const marca=(id,on)=>{const c=q(id);if(c&&!c.disabled&&c.checked!==on){c.checked=on;c.dispatchEvent(new Event('change',{bubbles:true}))}};
+    try{await token();
+      if(ehSerie()&&q('#auTipo').value!=='stories'){ /* vários vídeos de uma vez: cada um recebe a sua legenda e as suas plataformas */
+        const ok=[];for(const id of escolhidos){const r=await legendaArquivo(pst,id);legs[id]=r.legenda;itemCfg[id]={plat:{ig:r.vert,fb:r.vert,tt:r.vert,yt:true},ytForm:r.vert?'short':'video',ytTitulo:r.ytTitulo};ok.push(r)}
+        const algumaV=ok.some(r=>r.vert);marca('#auIG',algumaV);marca('#auFB',algumaV);marca('#auTT',algumaV);marca('#auYT',true);
+        const yf=q('#auYTF');if(yf)yf.value=ok[0].vert?'short':'video';const yt=q('#auYTT');if(yt&&ok[0].ytTitulo)yt.value=ok[0].ytTitulo;
+        sheet.querySelectorAll('#auLegs textarea').forEach(x=>{if(legs[x.dataset.lg]!==undefined)x.value=legs[x.dataset.lg]});
+        serie();sheet.querySelectorAll('#auLegs textarea').forEach(x=>{if(legs[x.dataset.lg]!==undefined)x.value=legs[x.dataset.lg]});cont();toast(ok.length+' legendas colocadas, cada vídeo com as suas plataformas. Confira antes de agendar.');return}
+      const r=await legendaArquivo(pst,escolhidos[0]);q('#auLeg').value=r.legenda;
       /* horizontal = só YouTube (vídeo comum) · vertical = todas as plataformas (YouTube como Short) */
-      for(const [id,on] of [['#auIG',r.vert],['#auFB',r.vert],['#auTT',r.vert],['#auYT',true]]){const c=q(id);if(c&&!c.disabled&&c.checked!==on){c.checked=on;c.dispatchEvent(new Event('change',{bubbles:true}))}}
+      marca('#auIG',r.vert);marca('#auFB',r.vert);marca('#auTT',r.vert);marca('#auYT',true);
       const yf=q('#auYTF');if(yf)yf.value=r.vert?'short':'video';const yt=q('#auYTT');if(yt&&r.ytTitulo)yt.value=r.ytTitulo;cont();
       toast(r.ep+' · '+(r.vert?'vertical: todas as plataformas marcadas':'horizontal: só YouTube marcado')+'. Confira antes de agendar.')}
     catch(er){toast(er.message||'Não deu certo')}finally{b.disabled=false;b.textContent=t0}};
@@ -4027,6 +4035,9 @@ function formAuto(pst){const l=S.lojas.find(x=>x.id===pst.loja),pg=pagDaLoja(l);
   q('#auJa').onchange=()=>{q('#auQ').disabled=q('#auJa').checked;serie()};
   const SER=()=>['stories','reels','feed'].includes(q('#auTipo').value),ehSerie=()=>SER()&&escolhidos.length>1,nomeS=()=>({stories:'stories',reels:'reels',feed:'posts'})[q('#auTipo').value]||'posts';
   const legs={};(pst.fila||[]).forEach(x=>{const a=(pst.arquivos||[])[x.i];if(a&&x.legenda)legs[a.id]=x.legenda});
+  /* plataformas/formato/título do YouTube de cada vídeo da série (vem do arquivo .txt: horizontal = só YouTube, vertical = todas) */
+  const itemCfg={};(pst.fila||[]).forEach(x=>{const a=(pst.arquivos||[])[x.i];if(a&&x.plat)itemCfg[a.id]={plat:x.plat,ytForm:x.ytForm||'',ytTitulo:x.ytTitulo||''}});
+  const rotPlat=c=>{if(!c)return '';const n=[c.plat.ig&&'Instagram',c.plat.fb&&'Facebook',c.plat.tt&&'TikTok',c.plat.yt&&'YouTube'].filter(Boolean);return n.length===1&&c.plat.yt?'só YouTube':n.join(' · ')};
   let horasEd={};
   const horarios=()=>{const ini=q('#auJa').checked?agoraLocal():q('#auQ').value,fim=q('#auFim').value;if(!(ini&&fim&&fim>ini))return null;return distribuirDia(ini,fim,escolhidos.length).map((t,i)=>horasEd[i]||t)};
   const serie=()=>{const s=ehSerie();q('#auSerieW').hidden=!s;q('#auTodos').hidden=!(SER()&&lista.length>1);if(!s)return;
@@ -4038,7 +4049,7 @@ function formAuto(pst){const l=S.lojas.find(x=>x.id===pst.loja),pg=pagDaLoja(l);
   const pintaLegs=hs=>{const box=q('#auLegs');const t=q('#auTipo').value;if(!ehSerie()){box.innerHTML='';return}
     box.querySelectorAll('textarea').forEach(x=>{legs[x.dataset.lg]=x.value});
     box.innerHTML='<span class="l" style="margin-top:8px">'+(t==='stories'?'Horário de cada um':'Horário e legenda de cada um')+' <small class="muted" style="text-transform:none;font-weight:600">(dá para mudar o horário de qualquer um'+(t==='stories'?')':'; legenda em branco = usa a de cima)')+'</small></span>'+
-      escolhidos.map((id,i)=>{const f=lista.find(x=>x.id===id)||{name:''};return '<div class="auLg"><div class="auLgH"><b>'+(i+1)+'. '+esc(f.name)+'</b><input type="datetime-local" data-hq="'+i+'" value="'+esc(hs?hs[i]:'')+'"'+(hs?'':' disabled')+'></div>'+(t==='stories'?'':'<textarea rows="2" data-lg="'+esc(id)+'" placeholder="Usa a legenda de cima">'+esc(legs[id]||'')+'</textarea>')+'</div>'}).join('')};
+      escolhidos.map((id,i)=>{const f=lista.find(x=>x.id===id)||{name:''};return '<div class="auLg"><div class="auLgH"><b>'+(i+1)+'. '+esc(f.name)+(itemCfg[id]?' <small class="muted" style="font-weight:600">→ '+esc(rotPlat(itemCfg[id]))+'</small>':'')+'</b><input type="datetime-local" data-hq="'+i+'" value="'+esc(hs?hs[i]:'')+'"'+(hs?'':' disabled')+'></div>'+(t==='stories'?'':'<textarea rows="2" data-lg="'+esc(id)+'" placeholder="Usa a legenda de cima">'+esc(legs[id]||'')+'</textarea>')+'</div>'}).join('')};
   q('#auLegs').addEventListener('change',e=>{const el=e.target.closest('[data-hq]');if(el&&el.value){horasEd[+el.dataset.hq]=el.value;el.style.borderColor='var(--gold)'}});
   q('#auQ').oninput=()=>{horasEd={};serie()};q('#auFim').oninput=()=>{horasEd={};serie()};
   q('#auTodos').onclick=()=>{const todos=lista.map(f=>f.id);const ok=f=>q('#auTipo').value==='reels'?/^video/.test(f.mimeType):q('#auTipo').value==='feed'?/^image/.test(f.mimeType):true;const alvo=lista.filter(ok).map(f=>f.id);escolhidos=alvo.every(id=>escolhidos.includes(id))?[]:escolhidos.concat(alvo.filter(id=>!escolhidos.includes(id)));pinta()};
@@ -4128,7 +4139,7 @@ function formAuto(pst){const l=S.lojas.find(x=>x.id===pst.loja),pg=pagDaLoja(l);
     const b=q('#fAu button[type=submit]');b.disabled=true;b.textContent='Preparando arquivos…';
     try{for(const f of sel)await deixarPublico(f.id);
       const doc={tipo,legenda:leg.slice(0,2200),colab,marcar:tipo==='stories'?marcarPos.map(m=>m.u):marcar,marcarPos,storyLink:stL,storyMusica:tipo==='stories'?q('#auSMus').value.trim().slice(0,100):'',storyDe:stDe,storyPos:stL?{x:+stPos.link.x.toFixed(3),y:+stPos.link.y.toFixed(3)}:null,storyUrl:'',storyAvisoEspera:'',avisoAuto:'',quando:serieOn?hs[0]:qd,pubIG:ig,pubFB:fb,pubTT:tt,pubYT:yt,ytForm:yt?ytF:'',ytTitulo:yt?q('#auYTT').value.trim().slice(0,95):'',ytPriv:yt?q('#auYTV').value:'',audio:(ig&&audio&&(tipo==='reels'||(tipo==='feed'&&vid>0)))?audio:null,capaMs:(tipo==='reels'&&!serieOn&&sel.length===1)?capaMs:0,arquivos:sel.map(f=>Object.assign({id:f.id,nome:f.name,mime:f.mimeType},cortes[f.id]!=null&&(tipo==='feed'||tipo==='carrossel')?{corte:cortes[f.id]}:{})),pubStatus:'aguardando',pubErro:'',pubFeito:{},status:'programado',programadoPor:meuMembro()||'',programadoEm:agoraLocal(),
-        fila:serieOn?hs.map((t,i)=>({i,quando:t,ig:'',fb:'',tt:'',legenda:tipo==='stories'?'':String(legs[sel[i].id]||'').trim().slice(0,2200)})):[],agenda:serieOn?hs:[],qtd:serieOn?hs.length:1,quandoIni:serieOn?hs[0]:qd,quandoFim:serieOn?hs[hs.length-1]:qd};
+        fila:serieOn?hs.map((t,i)=>Object.assign({i,quando:t,ig:'',fb:'',tt:'',legenda:tipo==='stories'?'':String(legs[sel[i].id]||'').trim().slice(0,2200)},itemCfg[sel[i].id]?{plat:itemCfg[sel[i].id].plat,ytForm:itemCfg[sel[i].id].ytForm||'',ytTitulo:itemCfg[sel[i].id].ytTitulo||''}:{})):[],agenda:serieOn?hs:[],qtd:serieOn?hs.length:1,quandoIni:serieOn?hs[0]:qd,quandoFim:serieOn?hs[hs.length-1]:qd};
       await write(()=>store.update('posts',pst.id,doc));closeSheet();toast(serieOn?hs.length+' '+(({stories:'stories',reels:'reels',feed:'posts'})[tipo])+' agendados até '+fmtQuando(hs[hs.length-1]):ja?'A Central vai publicar nos próximos minutos':'Agendado: '+fmtQuando(qd)+' · '+[ig&&'Instagram',fb&&'Facebook',tt&&'TikTok'].filter(Boolean).join(' + '))}
     catch(er){err(er.message);b.disabled=false;b.textContent='Agendar'}};
 }
