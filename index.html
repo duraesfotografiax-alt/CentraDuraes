@@ -4013,7 +4013,11 @@ function formAuto(pst){const l=S.lojas.find(x=>x.id===pst.loja),pg=pagDaLoja(l);
   let modI=+(l&&l.legIdx)||0,avisouLeg=false;
   q('#auMod').onclick=()=>{const ms=modelosLoja(l);if(!ms.length){toast('Esta loja ainda não tem modelos de legenda. Cadastre em Editar cliente.');return}q('#auLeg').value=ms[modI%ms.length];modI++;cont()};
   q('#auTxt').onclick=async()=>{const b=q('#auTxt'),t0=b.textContent;b.disabled=true;b.textContent='Lendo…';
-    try{await token();const r=await legendaArquivo(pst,escolhidos[0]);q('#auLeg').value=r.legenda;const yt=q('#auYTT');if(yt&&r.ytTitulo)yt.value=r.ytTitulo;cont();toast(r.ep+' · '+(r.vert?'legenda vertical':'descrição do YouTube')+' colocada. Confira antes de agendar.')}
+    try{await token();const r=await legendaArquivo(pst,escolhidos[0]);q('#auLeg').value=r.legenda;
+      /* horizontal = só YouTube (vídeo comum) · vertical = todas as plataformas (YouTube como Short) */
+      for(const [id,on] of [['#auIG',r.vert],['#auFB',r.vert],['#auTT',r.vert],['#auYT',true]]){const c=q(id);if(c&&!c.disabled&&c.checked!==on){c.checked=on;c.dispatchEvent(new Event('change',{bubbles:true}))}}
+      const yf=q('#auYTF');if(yf)yf.value=r.vert?'short':'video';const yt=q('#auYTT');if(yt&&r.ytTitulo)yt.value=r.ytTitulo;cont();
+      toast(r.ep+' · '+(r.vert?'vertical: todas as plataformas marcadas':'horizontal: só YouTube marcado')+'. Confira antes de agendar.')}
     catch(er){toast(er.message||'Não deu certo')}finally{b.disabled=false;b.textContent=t0}};
   q('#auIA').onclick=()=>{const b=q('#auIA');b.disabled=true;b.textContent='Gerando… (até 1 min)';
     gerarLegendaIA(l||{},{titulo:pst.titulo,tipo:q('#auTipo').value,nota:q('#auNota').value.trim()},ops=>{b.disabled=false;b.textContent='Gerar de novo';
