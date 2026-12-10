@@ -1882,20 +1882,26 @@ function ligarBotoesDrive(root,inputSel,ctx){
 // Seletor de pasta (janela por cima do formulário)
 async function abrirSeletor(iniId,onEscolher){
   const cfg=S.driveCfg||{};
-  const raizes=[cfg.duraes&&{id:cfg.duraes.id,name:'Durães Fotografia'},cfg.clientes&&{id:cfg.clientes.id,name:'Clientes · Elite'},{id:'root',name:'Meu Drive'},{id:'shared',name:'Compartilhados comigo'}].filter(Boolean);
+  const raizes=[cfg.duraes&&{id:cfg.duraes.id,name:'Durães Fotografia'},cfg.clientes&&{id:cfg.clientes.id,name:'Clientes · Elite'},{id:'root',name:'Meu Drive'},{id:'shared',name:'Compartilhados comigo'},{id:'drives',name:'Drives compartilhados'}].filter(Boolean);
   let path=iniId?[{id:iniId,name:'Pasta do cliente'}]:[raizes[0]];
   if(iniId){try{const i=await dInfo(iniId);path=[{id:i.id,name:i.name}]}catch(_){}}
   const pinta=async()=>{const cur=path[path.length-1];
     sheet2.innerHTML='<form novalidate onsubmit="return false"><div style="display:flex;align-items:center;gap:10px"><h2 style="flex:1">Escolher no Drive</h2><button type="button" class="btn sm ghost" data-close2>Fechar</button></div>'+
       '<div class="seg">'+raizes.map(r=>'<button type="button" data-r="'+r.id+'">'+esc(r.name)+'</button>').join('')+'</div>'+
+      '<div style="display:flex;gap:8px;margin-top:8px"><input id="selLink" placeholder="Pasta de outra conta? Cole aqui o link dela do Drive" style="flex:1"><button type="button" class="btn sm" id="selIr">Abrir</button></div>'+
+      '<span class="hint">Para usar uma pasta de outra conta do Google, ela precisa estar compartilhada com <b>'+esc(gEmail()||'a conta da empresa')+'</b> (como Editor). Ela aparece em "Compartilhados comigo" ou você cola o link acima.</span>'+
       '<div class="crumbs">'+path.map((p,i)=>(i?'<span>›</span>':'')+'<button type="button" data-i="'+i+'">'+esc(p.name)+'</button>').join('')+'</div>'+
       '<div class="list" id="selL"><div class="spinner"></div></div>'+
-      '<div class="formacts">'+(cur.id!=='shared'&&cur.id!=='root'?'<button type="button" class="btn primary" data-usar>Usar "'+esc(cur.name)+'"</button>':'')+'</div></form>';
+      '<div class="formacts">'+(cur.id!=='shared'&&cur.id!=='root'&&cur.id!=='drives'?'<button type="button" class="btn primary" data-usar>Usar "'+esc(cur.name)+'"</button>':'')+'</div></form>';
     sheet2.hidden=false;
     sheet2.querySelectorAll('[data-r]').forEach(b=>b.onclick=()=>{const r=raizes.find(x=>x.id===b.dataset.r);path=[r];pinta()});
     sheet2.querySelectorAll('[data-i]').forEach(b=>b.onclick=()=>{path=path.slice(0,+b.dataset.i+1);pinta()});
+    const irLink=async()=>{const v=sheet2.querySelector('#selLink').value.trim(),id=driveId(v)||(/^[\w-]{20,}$/.test(v)?v:'');if(!id){toast('Cole o link de uma pasta do Drive.');return}
+      try{const i=await dInfo(id);if(i.mimeType===FOLDER){path=[{id:i.id,name:i.name}];pinta()}else{fecharSheet2();onEscolher(i)}}
+      catch(_){toast('Não consegui abrir. Essa pasta ainda não foi compartilhada com '+(gEmail()||'a conta da empresa')+'. Compartilhe como Editor no Drive da outra conta e tente de novo.')}};
+    sheet2.querySelector('#selIr').onclick=irLink;sheet2.querySelector('#selLink').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();irLink()}};
     const u=sheet2.querySelector('[data-usar]');if(u)u.onclick=async()=>{try{const i=await dInfo(cur.id);fecharSheet2();onEscolher(i)}catch(e){toast(e.message)}};
-    try{const todos=cur.id==='shared'?await dListar(cur.id,true):await dListar(cur.id);const L=sheet2.querySelector('#selL');if(!L)return;
+    try{const todos=cur.id==='drives'?((await(await gfetch(DAPI+'/drives?pageSize=100&fields=drives(id,name)')).json()).drives||[]).map(d=>({id:d.id,name:d.name,mimeType:FOLDER})):cur.id==='shared'?await dListar(cur.id,true):await dListar(cur.id);const L=sheet2.querySelector('#selL');if(!L)return;
       const ehP=f=>f.mimeType===FOLDER||f.mimeType==='application/vnd.google-apps.shortcut',ps=todos.filter(ehP),as=todos.filter(f=>!ehP(f));
       L.innerHTML=(ps.length||as.length)?ps.map(f=>'<div class="row click" data-f="'+f.id+'" data-n="'+esc(f.name)+'">'+'<span style="color:var(--gold)">'+ico('i-folder')+'</span><div class="t">'+esc(f.name)+'</div><span class="muted">›</span></div>').join('')+
         as.map(f=>'<div class="row click" data-arq="'+f.id+'">'+(f.thumbnailLink?'<img src="'+esc(f.thumbnailLink)+'" alt="" referrerpolicy="no-referrer" style="width:40px;height:40px;object-fit:cover;border-radius:8px">':'<span class="muted">'+ico(/^video\//.test(f.mimeType)?'i-video':'i-file')+'</span>')+'<div class="t">'+esc(f.name)+'</div><span class="btn sm">Usar este arquivo</span></div>').join('')
