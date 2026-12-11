@@ -3370,7 +3370,7 @@ function prontosBox(l){if(!l)return '';
   if(!l.prontosId)return S.adm?'<div class="prontos"><span>'+ico('i-folder')+'<b>Pasta de exportação</b> · exporte do CapCut para o Drive e clique em Conferir agora</span><button class="btn sm" data-prontos="ativar" data-id="'+l.id+'">Criar pasta Prontos</button><button class="btn sm ghost" data-prontos="pasta" data-id="'+l.id+'">Usar uma pasta que já existe</button></div>':'';
   const robo=S.roboCfg&&S.roboCfg.email,erro=l.prontosRoboErro;
   const avisoRobo=erro&&S.adm?'<div class="prerr"><b>Conferência automática parada:</b> '+esc(erro)+(robo&&!/API/.test(erro)?' No Drive, compartilhe a pasta <b>'+esc(l.prontosNome||'Prontos')+'</b> (ou a pasta Clientes inteira) como <b>Leitor</b> com <code>'+esc(robo)+'</code>.':'')+'</div>':'';
-  return avisoRobo+'<div class="prontos on"><span>'+ico('i-folder')+'<b>'+esc(l.prontosNome||'Prontos')+'</b> · '+(l.prontosSinc?'conferido '+quandoIso(l.prontosSinc)+(l.prontosRobo&&!erro?' (automático)':''):'ainda não conferido')+'</span><a class="btn sm ghost" href="https://drive.google.com/drive/folders/'+encodeURIComponent(l.prontosId)+'" target="_blank" rel="noopener">Abrir no Drive</a><button class="btn sm primary" data-prontos="subir" data-id="'+l.id+'">Subir do celular</button><input type="file" id="prFiles_'+l.id+'" multiple accept="video/*,image/*" hidden data-prfiles="'+l.id+'"><button class="btn sm" data-prontos="sinc" data-id="'+l.id+'">Conferir agora</button><button class="btn sm ghost" data-prontos="ajuda" data-id="'+l.id+'">Como configurar o CapCut</button>'+(S.adm?'<button class="btn sm ghost" data-prontos="pasta" data-id="'+l.id+'">Trocar pasta</button>':'')+'</div>'}
+  return avisoRobo+'<div class="prontos on"><span>'+ico('i-folder')+'<b>'+esc(l.prontosNome||'Prontos')+'</b> · '+(l.prontosSinc?'conferido '+quandoIso(l.prontosSinc)+(l.prontosRobo&&!erro?' (automático)':''):'ainda não conferido')+'</span><a class="btn sm ghost" href="https://drive.google.com/drive/folders/'+encodeURIComponent(l.prontosId)+'" target="_blank" rel="noopener">Abrir no Drive</a><button class="btn sm primary" data-prontos="subir" data-id="'+l.id+'">Subir do celular</button><input type="file" id="prFiles_'+l.id+'" multiple accept="video/*,image/*" hidden data-prfiles="'+l.id+'"><button class="btn sm" data-prontos="sinc" data-id="'+l.id+'">Conferir agora</button><button class="btn sm" data-prontos="forcar" data-id="'+l.id+'" title="Escolhe um vídeo, foto ou pasta no Drive e cria o card na hora, mesmo que a Central ache que já foi usado">Puxar arquivo</button><button class="btn sm ghost" data-prontos="ajuda" data-id="'+l.id+'">Como configurar o CapCut</button>'+(S.adm?'<button class="btn sm ghost" data-prontos="pasta" data-id="'+l.id+'">Trocar pasta</button>':'')+'</div>'}
 /* lê a pasta escolhida da loja. Se tiver meses (Setembro, Outubro…), entra no mais recente; dentro, entra também em "Vídeos"/"Fotos".
    Vídeo = Reels · foto solta = Feed · pasta com fotos = Carrossel. Só pega o que foi colocado depois de ativar (menos 2 dias). */
 const prontosRodando={};
@@ -3438,7 +3438,12 @@ document.addEventListener('change',async e=>{const inp=e.target.closest&&e.targe
   const wl=await manterTelaLigada();
   try{const im=fs.filter(f=>/^image\//.test(f.type)||/\.(jpe?g|png|heic|webp)$/i.test(f.name)),vs=fs.filter(f=>!im.includes(f));
     if(im.length>1){const d=new Date();await dSubir(im,l.prontosId,{nomePasta:'Carrossel '+pad(d.getDate())+'-'+pad(d.getMonth()+1)+' '+pad(d.getHours())+'h'+pad(d.getMinutes())})}else if(im.length)await dSubir(im,l.prontosId);
-    if(vs.length)await dSubir(vs,l.prontosId);const n=await sincProntos(l,true);toast(n?n+' conteúdo'+(n>1?'s':'')+' em Para programar':'Arquivos enviados para Prontos')}
+    if(vs.length)await dSubir(vs,l.prontosId);let n=await sincProntos(l,true);
+    if(!n){ /* a Central achou que já tinha usado (vídeo trocado com o mesmo nome): cria o card do que acabou de subir, só dele */
+      const t0=new Date(Date.now()-20*60e3).toISOString(),nomes=new Set(fs.map(f=>f.name)),lista=await dListar(l.prontosId);
+      const novos=lista.filter(x=>String(x.modifiedTime||'')>=t0&&(nomes.has(x.name)||(x.mimeType===FOLDER&&/^Carrossel /.test(x.name))));
+      for(const x of novos)n+=await cardDeArquivo(l,x)}
+    toast(n?n+' conteúdo'+(n>1?'s':'')+' em Para programar':'Arquivos enviados para Prontos')}
   catch(er){toast('O envio parou: '+(er.message||'tente de novo'))}finally{try{wl&&wl.release()}catch(_){}}});
 /* confere sozinho em qualquer aba (o robô também confere a cada 10 min, mesmo com o app fechado) */
 async function sincProntosTodos(manual){
@@ -3506,6 +3511,20 @@ async function legendaArquivo(P,arqId){
   const b=vert?achou.ep.vertB:achou.ep.ytB,leg=vert?b.legenda:b.descricao;
   if(!leg)throw new Error('Achei o EP '+n+' em '+achou.f.name+', mas sem '+(vert?'a Legenda dos vídeos verticais':'a Descrição do YouTube')+'.');
   return {legenda:leg.slice(0,2200),ytTitulo:(b.titulo||'').slice(0,95),fonte:achou.f.name,ep:'EP '+n+(achou.ep.nome?' - '+achou.ep.nome:''),vert}}
+/* "Puxar arquivo": cria o card de UM arquivo (ou pasta) escolhido, mesmo que a Central ache que já foi usado.
+   Serve para vídeo trocado várias vezes no Drive. Só entra o que você escolheu, então posts antigos não voltam. */
+async function cardDeArquivo(l,f){
+  const ja=S.posts.find(p=>p.loja===l.id&&p.origem===f.id&&(p.status==='pronto'||p.status==='programado'));
+  if(ja){toast('"'+(ja.titulo||f.name)+'" já está '+(ja.status==='pronto'?'em Para programar':'programado')+'.');return 0}
+  let tipo,drive,arqs=[f];
+  if(f.mimeType===FOLDER){const den=(await dListar(f.id)).filter(x=>/^(image|video)\//.test(x.mimeType||''));if(!den.length){toast('Essa pasta não tem foto nem vídeo.');return 0}
+    arqs=den;tipo=den.length>1?'carrossel':(/^video/.test(den[0].mimeType)?'reels':'feed');drive='https://drive.google.com/drive/folders/'+f.id}
+  else if(/^video\//.test(f.mimeType||'')){tipo='reels';drive='https://drive.google.com/file/d/'+f.id+'/view'}
+  else if(/^image\//.test(f.mimeType||'')){tipo='feed';drive='https://drive.google.com/file/d/'+f.id+'/view'}
+  else{toast('Escolha um vídeo, uma foto ou uma pasta.');return 0}
+  const chave=x=>nrmC(String(x.name||'').replace(/\.[a-z0-9]{2,4}$/i,''))+'|'+(x.size||'');
+  await write(()=>store.add('posts',{loja:l.id,chaves:[...new Set(arqs.flatMap(x=>[x.id,x.size?chave(x):'']).filter(Boolean))].slice(0,80),titulo:String(f.name).replace(/\.[a-z0-9]{2,4}$/i,'').replace(/[_]+/g,' ').slice(0,100),tipo,drive,status:'pronto',origem:f.id,legenda:l.legPadrao||'',editadoPor:meuMembro()||'Drive',editadoEm:agoraLocal(),quando:'',link:'',obs:'Puxado do Drive à mão ('+(l.prontosNome||'Prontos')+')'}));
+  return 1}
 function ajudaProntos(l){
   sheet.innerHTML='<form novalidate onsubmit="return false" style="max-width:560px"><h2>CapCut → Central · '+esc(l.nome)+'</h2>'+
     '<ol class="rules"><li><b>No computador de edição</b>, instale o <b>Google Drive para computador</b> e entre com a conta da empresa. O Drive aparece como uma pasta no Windows (ex.: <b>G:</b>).</li>'+
@@ -3519,6 +3538,8 @@ function ajudaProntos(l){
 async function prontosAcao(b){const l=S.lojas.find(x=>x.id===b.dataset.id);if(!l)return;const k=b.dataset.prontos;
   if(k==='ajuda'){ajudaProntos(l);return}
   if(k==='subir'){const inp=document.getElementById('prFiles_'+l.id);if(inp)abrirPicker(inp);return}
+  if(k==='forcar'){try{await token()}catch(er){toast(er.message);return}
+    abrirSeletor(l.prontosId||null,async f=>{try{const n=await cardDeArquivo(l,f);if(n)toast('Card criado em Para programar: '+f.name)}catch(er){toast(er.message||'Não deu certo')}});return}
   if(k==='pasta'){try{await token()}catch(er){toast(er.message);return}let ini=l.prontosId||null;if(!ini){try{ini=await pastaDestino({tipo:'elite',loja:l.id,titulo:''})}catch(_){}}
     abrirSeletor(ini,async f=>{if(f.mimeType!==FOLDER){toast('Escolha uma pasta.');return}
       /* ao escolher a pasta, pega só os últimos 7 dias (com 45 dias, trazia de volta conteúdo que já tinha sido postado). O que ficou para trás dá para subir à mão. */
