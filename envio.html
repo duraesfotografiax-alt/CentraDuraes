@@ -107,6 +107,58 @@ header.ch .row{display:flex;gap:8px;flex-wrap:wrap}
 footer{text-align:center;color:var(--faint);font-size:12px;padding:0 0 30px}
 .spin{width:28px;height:28px;border:3px solid var(--line);border-top-color:var(--ac);border-radius:50%;animation:g .8s linear infinite;margin:80px auto}
 @keyframes g{to{transform:rotate(360deg)}}
+
+/* ===== visual moderno (camada por cima do estilo base) ===== */
+body{background:radial-gradient(1100px 600px at 50% -200px,color-mix(in srgb,var(--ac) 22%,transparent),transparent 70%),var(--bg);background-attachment:fixed}
+header{position:relative;padding:50px 0 24px;isolation:isolate}
+header::before{content:'';position:absolute;inset:-60px -50vw 0;background:var(--hero,none) center/cover;filter:blur(42px) saturate(1.25);opacity:.30;z-index:-1;-webkit-mask-image:linear-gradient(#000 25%,transparent);mask-image:linear-gradient(#000 25%,transparent)}
+header.ch::before{display:none}
+header .lg{height:76px;width:76px;border-radius:22px;box-shadow:0 12px 32px rgba(0,0,0,.55)}
+header img.lg{box-shadow:none;filter:drop-shadow(0 8px 22px rgba(0,0,0,.55))}
+h1{font-size:clamp(30px,5.8vw,52px);letter-spacing:-.02em;line-height:1.08}
+.msg{font-size:15.5px}
+.meta{padding:7px 16px;border-radius:999px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.09);color:var(--muted);font-weight:600}
+.lock{background:rgba(255,255,255,.04)}
+.tabs{background:transparent;border-bottom:0;-webkit-backdrop-filter:none;backdrop-filter:none;margin:8px 0 6px;pointer-events:none}
+.tabs .wrap{width:max-content;max-width:calc(100% - 24px);margin:0 auto;padding:5px;border-radius:999px;pointer-events:auto;background:rgba(21,23,29,.76);-webkit-backdrop-filter:blur(16px) saturate(1.4);backdrop-filter:blur(16px) saturate(1.4);border:1px solid rgba(255,255,255,.09);box-shadow:0 10px 34px rgba(0,0,0,.4)}
+.tabs button{border:0;background:transparent;padding:8px 16px;transition:background .2s,color .2s}
+.tabs button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.grh h2,.vpath h2{font-size:20px;letter-spacing:-.01em}
+.vids{gap:18px;grid-template-columns:repeat(auto-fill,minmax(300px,1fr))}
+.it{border-radius:22px;border:1px solid rgba(255,255,255,.07);background:linear-gradient(180deg,#171a22,#111318);transition:transform .28s cubic-bezier(.2,.7,.2,1),box-shadow .28s;animation:sobe .55s both}
+.it:hover{transform:translateY(-4px);box-shadow:0 20px 44px rgba(0,0,0,.5)}
+.th{aspect-ratio:16/9;overflow:hidden}
+.th img{transition:transform .7s cubic-bezier(.2,.7,.2,1),opacity .45s}
+.it:hover .th img{transform:scale(1.05)}
+.th::after{content:'';position:absolute;inset:0;background:linear-gradient(transparent 50%,rgba(0,0,0,.55));pointer-events:none}
+.th .play{z-index:1}
+.th .play span{width:68px;height:68px;background:rgba(255,255,255,.16);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.55);transition:transform .25s,background .25s,border-color .25s}
+.it:hover .th .play span{transform:scale(1.08);background:var(--ac);border-color:var(--ac)}
+.bd{padding:14px 16px 16px}
+.nm{font-size:15px}
+.fotos{gap:10px;grid-template-columns:repeat(auto-fill,minmax(190px,1fr))}
+@media (max-width:560px){.fotos{gap:4px;grid-template-columns:repeat(3,minmax(0,1fr))}}
+.ph{border-radius:16px;animation:sobe .55s both;transition:transform .28s cubic-bezier(.2,.7,.2,1),box-shadow .28s}
+@media (max-width:560px){.ph{border-radius:8px}}
+.ph:hover{transform:translateY(-3px);box-shadow:0 16px 36px rgba(0,0,0,.5)}
+.ph img{transition:transform .7s cubic-bezier(.2,.7,.2,1),opacity .45s}
+.ph:hover img{transform:scale(1.06)}
+.phd{-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);background:rgba(0,0,0,.45);border:1px solid rgba(255,255,255,.25)}
+.btn{transition:transform .15s,filter .15s,box-shadow .2s}
+.btn.pri{background:linear-gradient(135deg,color-mix(in srgb,var(--ac) 75%,#fff),var(--ac));border-color:transparent;box-shadow:0 10px 26px color-mix(in srgb,var(--ac) 35%,transparent)}
+.btn.pri:hover{filter:brightness(1.07)}
+.btn:active{transform:scale(.97)}
+.pasta,.car{border-radius:20px;border-color:rgba(255,255,255,.07);transition:transform .28s cubic-bezier(.2,.7,.2,1),box-shadow .28s,border-color .2s;animation:sobe .55s both}
+.pasta:hover,.car:hover{transform:translateY(-4px);box-shadow:0 20px 44px rgba(0,0,0,.5)}
+.pim{position:relative}
+.view{background:rgba(5,6,8,.92);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+.view img{border-radius:12px;box-shadow:0 30px 90px rgba(0,0,0,.65)}
+.view video{border-radius:14px}
+.nav{-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid rgba(255,255,255,.14)}
+.tip{border-style:solid;border-color:rgba(255,255,255,.08);background:rgba(255,255,255,.03);border-radius:18px;padding:14px 16px}
+.busca input{background:rgba(255,255,255,.05);border-color:rgba(255,255,255,.1)}
+@keyframes sobe{from{opacity:0;transform:translateY(12px)}}
+@media (prefers-reduced-motion:reduce){.it,.ph,.pasta,.car{animation:none;transition:none}}
 </style>
 </head>
 <body>
@@ -148,7 +200,7 @@ else{
     if(!d.exists)return vazio('Link não encontrado','Ele pode ter sido apagado. Fale com quem te enviou.');
     E=d.data();
     if(E.ativo===false)return vazio('Link desativado','Fale com quem te enviou para receber um link novo.');
-    if(E.tipo==='carros')carregarCarros();else{ARQ=(E.arquivos||[]).map((a,i)=>Object.assign({i},a));if(E.vivo&&ARQ.some(a=>a.t))pintaVivo();else pinta()}
+    if(E.tipo==='carros')carregarCarros();else{ARQ=(E.arquivos||[]).map((a,i)=>Object.assign({i},a));if(E.vivo&&ARQ.some(a=>a.t))pintaVivo();else pinta();heroDe()}
     const agora=new Date().toISOString();const up={aberturas:firebase.firestore.FieldValue.increment(1),ultimoAcesso:agora};if(!E.abertoEm)up.abertoEm=agora;ref.update(up).catch(()=>{});
   }).catch(()=>vazio('Não consegui abrir','Verifique a internet e tente de novo.'));
 }
@@ -185,6 +237,7 @@ function pintaVivo(){
     '<nav class="tabs"><div class="wrap">'+(vs.length?'<button data-vt="v" aria-pressed="'+(VT==='v')+'">'+ico('pl')+' Vídeos ('+vs.length+')</button>':'')+(fs.length?'<button data-vt="f" aria-pressed="'+(VT==='f')+'">Fotos ('+fs.length+')</button>':'')+'</div></nav>'+
     '<div class="wrap">'+corpo+(so?'':'<p class="tip">'+(iphone?'<b>No iPhone:</b> toque em <b>Baixar</b> e confirme. O arquivo vai para o app <b>Arquivos</b>; de lá, <b>Compartilhar → Salvar vídeo/imagem</b> manda para a galeria.':'<b>Dica:</b> toque em <b>Baixar</b> em cada arquivo, na qualidade original.')+' Para várias de uma vez, abra a pasta e use <b>Baixar esta pasta</b>.</p>')+'</div>'+
     '<footer>'+(el?'Elite Marketing Digital':'Durães Fotografia')+'</footer>'}
+function heroDe(){const a=ARQ.find(x=>!ehVid(x))||ARQ[0];if(a)document.documentElement.style.setProperty('--hero',"url('"+thumb(a.id,800)+"')")}
 function rotulo(g){return g?g.split('/').join(' › '):''}
 function pinta(){
   const el=E.empresa==='elite',so=!!E.soVer;document.body.className=(el?'elite ':'')+(so?'sover':'');
