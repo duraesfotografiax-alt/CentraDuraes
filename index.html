@@ -3207,7 +3207,9 @@ async function listarFotos(pastaId,grupo,prof,out){
   return out}
 function formAlbum(a){const novo=!a;
   if(!driveOk()){toast('Configure o Google Drive primeiro (aba Drive)');return}
-  a=a||{titulo:'',tar:'',pasta:null,limite:15,prazo:'',msg:'',extraValor:10,pix:emissor('duraes').pix||'',pixNome:'Vanessa · Santander',zap:emissor('duraes').tel||''};
+  a=a||{titulo:'',tar:'',pasta:null,limite:15,prazo:'',msg:'',extraValor:10};
+  /* Pix e WhatsApp do comprovante: já vêm preenchidos (dá para mudar em cada álbum) */
+  if(!a.pix)a=Object.assign({},a,{pix:emissor('duraes').pix||'19991024126'});if(!a.pixNome)a=Object.assign({},a,{pixNome:'Vanessa · Santander'});if(!a.zap)a=Object.assign({},a,{zap:'5519992460216'});
   const ts=S.tar.filter(t=>t.empresa==='duraes').sort((x,y)=>(y.data||'').localeCompare(x.data||''));
   let pasta=a.pasta;
   sheet.innerHTML='<form id="fAl" novalidate><h2>'+(novo?'Novo álbum':'Editar álbum')+'</h2>'+
