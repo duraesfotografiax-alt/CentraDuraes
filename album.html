@@ -45,6 +45,13 @@ h1{font-family:var(--serif);font-weight:600;font-size:clamp(30px,5vw,48px);line-
 .ph img.ok{opacity:1}
 .ph:hover img{transform:scale(1.03)}
 .ph .pick{position:absolute;right:6px;bottom:6px;width:34px;height:34px;border-radius:50%;border:2px solid rgba(255,255,255,.85);background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;padding:0;cursor:pointer}
+/* marca d'água por cima das fotos (vai junto em qualquer print) e proteção contra salvar */
+.ph::after,.lb .stage::after{content:'';position:absolute;inset:0;pointer-events:none;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='190' height='120'%3E%3Ctext x='4' y='66' transform='rotate(-25 95 60)' font-family='Arial' font-size='15' font-weight='700' fill='white' fill-opacity='.55' stroke='black' stroke-opacity='.25' stroke-width='.6'%3EDUR%C3%83ES FOTOGRAFIA%3C/text%3E%3Ctext x='40' y='86' transform='rotate(-25 95 60)' font-family='Arial' font-size='10' font-weight='700' fill='white' fill-opacity='.55'%3EPROVA %C2%B7 N%C3%83O COPIAR%3C/text%3E%3C/svg%3E") repeat;z-index:1}
+.ph .pick,.ph .dl{z-index:2}.lb .nav{z-index:2}
+img{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none;-webkit-user-drag:none}
+body.tampa .grid img,body.tampa #lbI{filter:blur(28px) brightness(.5)}
+.ph .dl{position:absolute;left:6px;bottom:6px;padding:6px 10px;border-radius:999px;background:rgba(0,0,0,.7);color:#fff;font:700 12px sans-serif;text-decoration:none}
+.pixbox{border:1px solid var(--sel);border-radius:12px;padding:12px;display:grid;gap:6px;margin:10px 0;text-align:left}.pixbox code{font-size:15px;word-break:break-all}
 .ph .pick svg{width:18px;height:18px;fill:none;stroke:#fff;stroke-width:2.2;opacity:.9}
 .ph.on{box-shadow:inset 0 0 0 3px var(--sel)}
 .ph.on .pick{background:var(--sel);border-color:var(--sel)}
@@ -107,6 +114,22 @@ function dataBR(s){if(!s)return '';const [y,m,d]=s.slice(0,10).split('-');return
 function hojeISO(){const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
 function agoraLocal(){const d=new Date();return hojeISO()+'T'+String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0')}
 function lim(){return A&&A.limite||0}
+function extraV(){return lim()&&A&&+A.extraValor>0?+A.extraValor:0}
+function nExtras(){return extraV()?Math.max(0,sel.size-lim()):0}
+const brl=v=>'R$ '+Number(v||0).toFixed(2).replace('.',',').replace(/\B(?=(\d{3})+(?!\d))/g,'.');
+function pixHtml(total){if(!total)return '';return '<div class="pixbox"><b>Fotos extras: '+nExtras()+' × '+brl(extraV())+' = '+brl(total)+'</b>'+(A.pix?'<span>Pague pelo Pix:</span><code id="pixK">'+esc(A.pix)+'</code>'+(A.pixNome?'<span style="font-size:13px">Favorecido: <b>'+esc(A.pixNome)+'</b></span>':'')+'<button class="btn" id="pixC" type="button">Copiar chave Pix</button>':'')+
+    '<span style="font-size:13px;color:var(--muted)">Depois de fazer o Pix, envie o comprovante no WhatsApp para liberarmos o download das fotos aqui mesmo.</span>'+
+    (A.zap?'<a class="btn primary" style="text-align:center;text-decoration:none" target="_blank" rel="noopener" href="https://wa.me/'+String(A.zap).replace(/\D/g,'')+'?text='+encodeURIComponent('Olá! Fiz o Pix de '+brl(total)+' das '+nExtras()+' fotos extras ('+(A.titulo||'')+'). Segue o comprovante:')+'">Enviar comprovante no WhatsApp</a>':'')+'</div>'}
+document.addEventListener('click',e=>{if(e.target&&e.target.id==='pixC'){navigator.clipboard.writeText(A.pix||'').then(()=>toast('Chave Pix copiada')).catch(()=>prompt('Copie a chave Pix:',A.pix||''))}});
+const dlUrl=fid=>'https://drive.google.com/uc?export=download&id='+fid;
+/* proteção: sem menu de salvar imagem, sem arrastar; no computador, a tecla Print e a troca de janela escurecem as fotos */
+document.addEventListener('contextmenu',e=>{if(e.target.closest&&e.target.closest('.ph,.lb,.mini'))e.preventDefault()});
+document.addEventListener('dragstart',e=>{if(e.target.tagName==='IMG')e.preventDefault()});
+const tampa=on=>document.body.classList.toggle('tampa',on);
+document.addEventListener('keydown',e=>{if(e.key==='PrintScreen'||(e.metaKey&&e.shiftKey&&/^[345s]$/i.test(e.key))||(e.key&&e.key.toLowerCase()==='s'&&e.shiftKey&&(e.metaKey||e.getModifierState&&e.getModifierState('OS')))){tampa(true);toast('Print não é permitido. As fotos têm marca d’água até a liberação.')}});
+document.addEventListener('keyup',e=>{if(e.key==='PrintScreen'){tampa(true);try{navigator.clipboard.writeText('')}catch(_){}toast('Print não é permitido. As fotos têm marca d’água até a liberação.');setTimeout(()=>tampa(false),1500)}});
+window.addEventListener('blur',()=>tampa(true));window.addEventListener('focus',()=>tampa(false));
+document.addEventListener('visibilitychange',()=>tampa(document.visibilityState!=='visible'));
 function erro(t,s){root.innerHTML='<div class="center"><img src="logos/duraes.png" alt="Durães Fotografia" style="height:70px"><h1 style="font-size:32px">'+esc(t)+'</h1><p>'+esc(s||'')+'</p></div>'}
 
 if(!id||!self.FIREBASE_CONFIG){erro('Link incompleto','Confira se você abriu o link inteiro que a Durães Fotografia enviou.');return}
@@ -127,8 +150,8 @@ function filtradas(){let fs=A.fotos||[];if(grupo!=='todas')fs=fs.filter(f=>(f.g|
 function montar(){
   const env=A.status!=='aberto',venc=!env&&A.prazo&&A.prazo<hojeISO();
   root.innerHTML='<header class="top wrap"><img src="logos/duraes.png" alt="Durães Fotografia"><h1>'+esc(A.titulo)+'</h1>'+
-    (env?'<p class="msg">Seleção enviada'+(A.enviadoEm?' em '+dataBR(A.enviadoEm):'')+'. Obrigado! Abaixo estão as fotos que vocês escolheram.</p>':venc?'<p class="msg">O prazo para escolher terminou em '+dataBR(A.prazo)+'. Fale com a Durães Fotografia para reabrir.</p>':(A.msg?'<p class="msg">'+esc(A.msg)+'</p>':'<p class="msg">Toque no coração para escolher as fotos do seu álbum. Para ver uma foto grande, toque nela.</p>'))+
-    (!env&&!venc?'<span class="rules">'+(lim()?'Escolha até '+lim()+' fotos':'Escolha quantas quiser')+(A.prazo?' · prazo até '+dataBR(A.prazo):'')+' · sua escolha fica salva automaticamente</span>':'')+'</header>'+
+    (env&&A.liberado?'<p class="msg">Suas fotos estão liberadas! Toque em <b>⬇ Baixar</b> em cada foto para salvar a foto original, sem marca d’água.</p>':env?'<p class="msg">Seleção enviada'+(A.enviadoEm?' em '+dataBR(A.enviadoEm):'')+'. Obrigado! Abaixo estão as fotos que vocês escolheram. O download sem marca d’água é liberado aqui mesmo'+(nExtras()&&!A.extraPago?' depois do pagamento das extras.':' assim que estiver pronto.')+'</p>'+(nExtras()&&!A.extraPago?pixHtml(nExtras()*extraV()):''):venc?'<p class="msg">O prazo para escolher terminou em '+dataBR(A.prazo)+'. Fale com a Durães Fotografia para reabrir.</p>':(A.msg?'<p class="msg">'+esc(A.msg)+'</p>':'<p class="msg">Toque no coração para escolher as fotos do seu álbum. Para ver uma foto grande, toque nela.</p>'))+
+    (!env&&!venc?'<span class="rules">'+(lim()?'Escolha até '+lim()+' fotos'+(extraV()?' (cada foto a mais: '+brl(extraV())+')':''):'Escolha quantas quiser')+(A.prazo?' · prazo até '+dataBR(A.prazo):'')+' · sua escolha fica salva automaticamente</span>':'')+'</header>'+
     '<div class="bar"><div class="wrap"><div class="chips" id="chips"></div><span class="saved" id="saved"></span></div></div>'+
     '<main class="wrap"><div class="grid" id="grid"></div></main>'+
     (env||venc?'':'<div class="foot"><div class="in"><div class="t"><span id="ct"></span><div class="meter"><i id="mt"></i></div></div><button class="btn primary" id="rev">Revisar e enviar</button></div></div>');
@@ -141,11 +164,11 @@ function chips(){const gs=grupos(),c=document.getElementById('chips');if(!c)retu
   c.innerHTML=b('todas','Todas ('+(A.fotos||[]).length+')',grupo==='todas'&&!soEsc)+gs.map(g=>b(g,g||'Outras',grupo===g&&!soEsc)).join('')+b('__esc','Escolhidas ('+sel.size+')',soEsc);
   c.querySelectorAll('[data-g]').forEach(x=>x.onclick=()=>{if(x.dataset.g==='__esc'){soEsc=true;grupo='todas'}else{soEsc=false;grupo=x.dataset.g}grade()})}
 function grade(){lista=filtradas();chips();const g=document.getElementById('grid');
-  g.innerHTML=lista.length?lista.map((f,i)=>'<div class="ph'+(sel.has(f.id)?' on':'')+'" data-i="'+i+'"><img data-src="'+f.id+'" alt="'+esc(f.n)+'" loading="lazy" referrerpolicy="no-referrer">'+(travado?'':'<button class="pick" aria-label="Escolher foto" data-p="'+f.id+'">'+HEART+'</button>')+'</div>').join(''):'<div class="center" style="grid-column:1/-1;min-height:30vh"><p>'+(soEsc?'Nenhuma foto escolhida ainda. Toque no coração das fotos que vocês querem no álbum.':'Nenhuma foto aqui.')+'</p></div>';
+  g.innerHTML=lista.length?lista.map((f,i)=>'<div class="ph'+(sel.has(f.id)?' on':'')+'" data-i="'+i+'"><img data-src="'+f.id+'" alt="'+esc(f.n)+'" loading="lazy" referrerpolicy="no-referrer">'+(A.liberado&&sel.has(f.id)?'<a class="dl" href="'+dlUrl(f.id)+'" target="_blank" rel="noopener" onclick="event.stopPropagation()">⬇ Baixar</a>':'')+(travado?'':'<button class="pick" aria-label="Escolher foto" data-p="'+f.id+'">'+HEART+'</button>')+'</div>').join(''):'<div class="center" style="grid-column:1/-1;min-height:30vh"><p>'+(soEsc?'Nenhuma foto escolhida ainda. Toque no coração das fotos que vocês querem no álbum.':'Nenhuma foto aqui.')+'</p></div>';
   g.querySelectorAll('img[data-src]').forEach(im=>{const fid=im.dataset.src;im.onload=()=>im.classList.add('ok');im.onerror=()=>{if(!im.dataset.f){im.dataset.f=1;im.src=th2(fid,500)}};im.src=th(fid,500)});
 }
 function contador(){const ct=document.getElementById('ct'),mt=document.getElementById('mt');
-  if(ct)ct.innerHTML='<b>'+sel.size+'</b>'+(lim()?' de '+lim():'')+' fotos escolhidas';
+  if(ct)ct.innerHTML=nExtras()?'<b>'+sel.size+'</b> fotos · '+lim()+' incluídas + '+nExtras()+' extra'+(nExtras()>1?'s':'')+' = <b>'+brl(nExtras()*extraV())+'</b>':'<b>'+sel.size+'</b>'+(lim()?' de '+lim():'')+' fotos escolhidas';
   if(mt)mt.style.width=(lim()?Math.min(100,sel.size/lim()*100):Math.min(100,sel.size))+'%';
   const rv=document.getElementById('rev');if(rv)rv.disabled=!sel.size}
 function atualizar(){if(!document.getElementById('grid'))return montar();grade();contador()}
@@ -155,7 +178,8 @@ document.addEventListener('click',e=>{
 });
 function alternar(fid){if(travado)return;
   if(sel.has(fid))sel.delete(fid);
-  else{if(lim()&&sel.size>=lim()){toast('Vocês já escolheram '+lim()+' fotos. Desmarque uma para trocar.');return}sel.add(fid)}
+  else{if(lim()&&sel.size>=lim()){if(!extraV()){toast('Vocês já escolheram '+lim()+' fotos. Desmarque uma para trocar.');return}
+      if(sel.size===lim())toast('Passou de '+lim()+': cada foto a mais custa '+brl(extraV())+'.')}sel.add(fid)}
   document.querySelectorAll('[data-p="'+fid+'"]').forEach(b=>b.closest('.ph').classList.toggle('on',sel.has(fid)));
   if(soEsc&&!sel.has(fid))grade();else chips();
   contador();lbBotao();agendarSalvar()}
@@ -172,17 +196,17 @@ function abrir(i){lbIdx=i;let lb=document.getElementById('lb');
     lb.querySelector('#lbSel').onclick=()=>alternar(lista[lbIdx].id);
     let x0=null;const st=lb.querySelector('#lbS');st.addEventListener('touchstart',e=>{x0=e.touches[0].clientX},{passive:true});st.addEventListener('touchend',e=>{if(x0==null)return;const dx=e.changedTouches[0].clientX-x0;if(Math.abs(dx)>50)mover(dx<0?1:-1);x0=null})}
   lb.hidden=false;document.body.style.overflow='hidden';mostrar()}
-function mostrar(){const f=lista[lbIdx];if(!f)return;const im=document.getElementById('lbI');im.onerror=()=>{if(!im.dataset.f){im.dataset.f=1;im.src=th2(f.id,1600)}};im.dataset.f='';im.src=th(f.id,1600);
+function mostrar(){const f=lista[lbIdx];if(!f)return;const im=document.getElementById('lbI');im.onerror=()=>{if(!im.dataset.f){im.dataset.f=1;im.src=th2(f.id,1000)}};im.dataset.f='';im.src=th(f.id,1000);
   document.getElementById('lbN').textContent=(lbIdx+1)+' de '+lista.length+' · '+f.n;
-  [lbIdx+1,lbIdx-1].forEach(j=>{if(lista[j]){const p=new Image();p.referrerPolicy='no-referrer';p.src=th(lista[j].id,1600)}});lbBotao()}
+  [lbIdx+1,lbIdx-1].forEach(j=>{if(lista[j]){const p=new Image();p.referrerPolicy='no-referrer';p.src=th(lista[j].id,1000)}});lbBotao()}
 function lbBotao(){const b=document.getElementById('lbSel');if(!b||lbIdx<0||!lista[lbIdx])return;const on=sel.has(lista[lbIdx].id);b.hidden=travado;b.classList.toggle('on',on);b.textContent=on?'♥ Escolhida · tocar para tirar':'♡ Escolher esta foto'}
 function mover(d){if(!lista.length)return;lbIdx=(lbIdx+d+lista.length)%lista.length;mostrar()}
 function fechar(){const lb=document.getElementById('lb');if(lb)lb.hidden=true;document.body.style.overflow='';lbIdx=-1}
 document.addEventListener('keydown',e=>{const lb=document.getElementById('lb');if(!lb||lb.hidden)return;if(e.key==='ArrowRight')mover(1);else if(e.key==='ArrowLeft')mover(-1);else if(e.key==='Escape')fechar();else if(e.key===' '){e.preventDefault();if(!travado)alternar(lista[lbIdx].id)}});
 // revisão e envio
 function revisar(){const mapa=Object.fromEntries((A.fotos||[]).map(f=>[f.id,f])),fs=[...sel].map(x=>mapa[x]).filter(Boolean);
-  const falta=lim()?lim()-sel.size:0;
-  const sh=document.createElement('div');sh.className='sheet';sh.innerHTML='<div class="card"><h2>Enviar a seleção</h2><p style="margin:0;color:var(--muted)">Vocês escolheram <b style="color:var(--ink)">'+fs.length+' fotos</b>'+(falta>0?'. Ainda dá para escolher mais '+falta+'.':'.')+' Depois de enviar, a seleção vai para a Durães Fotografia montar o álbum e não dá mais para mudar por aqui.</p>'+
+  const falta=lim()?lim()-sel.size:0,tot=nExtras()*extraV();
+  const sh=document.createElement('div');sh.className='sheet';sh.innerHTML='<div class="card"><h2>Enviar a seleção</h2><p style="margin:0;color:var(--muted)">Vocês escolheram <b style="color:var(--ink)">'+fs.length+' fotos</b>'+(falta>0?'. Ainda dá para escolher mais '+falta+'.':'.')+' Depois de enviar, a seleção vai para a Durães Fotografia e não dá mais para mudar por aqui.</p>'+pixHtml(tot)+
     '<div class="mini">'+fs.map(f=>'<img src="'+th(f.id,200)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.onerror=null;this.src=\''+th2(f.id,200)+'\'">').join('')+'</div>'+
     '<label for="obs" style="font-size:13px;font-weight:700;color:var(--muted)">Recado para o fotógrafo (opcional)</label><textarea id="obs" maxlength="1000" placeholder="Ex.: a foto da entrada da noiva pode ser a capa"></textarea>'+
     '<div class="acts"><button class="btn ghost" id="cx">Voltar e continuar escolhendo</button><button class="btn primary" id="ok">Enviar seleção</button></div></div>';
@@ -190,7 +214,7 @@ function revisar(){const mapa=Object.fromEntries((A.fotos||[]).map(f=>[f.id,f]))
   sh.querySelector('#cx').onclick=()=>sh.remove();sh.onclick=e=>{if(e.target===sh)sh.remove()};
   sh.querySelector('#ok').onclick=async()=>{const b=sh.querySelector('#ok');b.disabled=true;b.textContent='Enviando…';clearTimeout(salvarT);
     try{await ref.update({selecionadas:[...sel],obs:sh.querySelector('#obs').value.trim().slice(0,1000),status:'enviado',enviadoEm:agoraLocal(),atualizadoEm:agoraLocal()});pendente=false;sh.remove();
-      root.innerHTML='<div class="center"><img src="logos/duraes.png" alt="Durães Fotografia" style="height:80px"><h1>Seleção enviada!</h1><p>Recebemos as '+fs.length+' fotos que vocês escolheram. Agora é com a gente: vamos montar o álbum e avisar vocês. Obrigado!</p></div>'}
+      root.innerHTML='<div class="center"><img src="logos/duraes.png" alt="Durães Fotografia" style="height:80px"><h1>Seleção enviada!</h1><p>Recebemos as '+fs.length+' fotos que vocês escolheram. O download sem marca d’água é liberado neste mesmo link'+(tot?' depois do pagamento das extras.':' assim que estiver pronto.')+'</p>'+pixHtml(tot)+'</div>'}
     catch(e){b.disabled=false;b.textContent='Enviar seleção';toast('Não consegui enviar. Verifique a internet e tente de novo.')}};
 }
 })();

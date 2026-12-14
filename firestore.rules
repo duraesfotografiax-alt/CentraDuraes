@@ -61,7 +61,7 @@ service cloud.firestore {
         resource.data.status == 'aberto'
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['selecionadas', 'obs', 'status', 'enviadoEm', 'atualizadoEm'])
         && request.resource.data.selecionadas is list
-        && (resource.data.limite == 0 || request.resource.data.selecionadas.size() <= resource.data.limite)
+        && (resource.data.limite == 0 || resource.data.get('extraValor', 0) > 0 || request.resource.data.selecionadas.size() <= resource.data.limite)
         && request.resource.data.status in ['aberto', 'enviado']
         && (!('obs' in request.resource.data) || (request.resource.data.obs is string && request.resource.data.obs.size() <= 1000))
       );

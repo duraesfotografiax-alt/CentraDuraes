@@ -3175,6 +3175,8 @@ async function materialAcao(b){const k=b.dataset.mat,m=(S.materiais||[]).find(x=
     try{await write(()=>store.del('materiais',m.id))}catch(_){b.disabled=false;return}toast('Material apagado (está na lixeira do Drive por 30 dias)');pintaMateriais()}}
 
 /* ---------- Álbuns (seleção de fotos pelo cliente) ---------- */
+/* fotos além do limite: R$ por foto extra (extraValor). Conta: escolhidas - limite */
+function albExtras(a){const n=arr(a.selecionadas).length,lim=a.limite||0,v=+a.extraValor||0,ex=lim&&v>0?Math.max(0,n-lim):0;return {n,lim,v,ex,total:Math.round(ex*v*100)/100}}
 const ALB_ST={aberto:['eq','Aguardando cliente'],enviado:['rec','Seleção recebida'],baixado:['ok','Baixado · em montagem'],producao:['ok','Enviado p/ produção']};
 function linkCliente_(a){return location.origin+location.pathname.replace(/[^/]*$/,'')+'album.html?a='+a.id}
 function thumbPub(id,w){return 'https://drive.google.com/thumbnail?id='+id+'&sz=w'+(w||400)}
@@ -3190,7 +3192,9 @@ function renderAlbuns(){
   body.innerHTML='<div class="albs">'+as.map(a=>{const n=arr(a.selecionadas).length,lim=a.limite||0,st=ALB_ST[a.status]||ALB_ST.aberto;
     const pr=a.prazo?diff(a.prazo,hoje()):null;
     return '<div class="alb"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div class="t">'+esc(a.titulo)+'</div><span class="chip '+st[0]+'">'+st[1]+'</span></div>'+
-      '<div class="meta"><span>'+arr(a.fotos).length+' fotos na pasta · limite '+(lim||'livre')+'</span>'+
+      '<div class="meta"><span>'+arr(a.fotos).length+' fotos na pasta · limite '+(lim||'livre')+(lim&&a.extraValor>0?' · extra '+$(a.extraValor)+'/foto':'')+'</span>'+
+      (albExtras(a).ex?'<span><b>'+albExtras(a).ex+' foto'+(albExtras(a).ex>1?'s':'')+' extra'+(albExtras(a).ex>1?'s':'')+' · '+$(albExtras(a).total)+'</b>'+(a.extraPago?' · pago ✓':' · a receber')+'</span>':'')+
+      (a.liberado?'<span style="color:var(--pos)">Download liberado para o cliente</span>':'')+
       (a.status==='aberto'?'<span>'+(n?'Cliente já marcou '+n+(lim?' de '+lim:''):'Cliente ainda não começou')+(pr!=null?' · prazo '+dCurta(a.prazo)+(pr<0?' <b style="color:var(--neg)">(vencido)</b>':''):'')+'</span>':'')+
       (a.enviadoEm?'<span>Seleção enviada '+fmtQuando(a.enviadoEm)+'</span>':'')+(a.obs?'<span>Recado: "'+esc(a.obs)+'"</span>':'')+'</div>'+
       (lim?'<div class="prog"><i style="width:'+Math.min(100,n/lim*100)+'%"></i></div>':'')+
@@ -3203,7 +3207,7 @@ async function listarFotos(pastaId,grupo,prof,out){
   return out}
 function formAlbum(a){const novo=!a;
   if(!driveOk()){toast('Configure o Google Drive primeiro (aba Drive)');return}
-  a=a||{titulo:'',tar:'',pasta:null,limite:80,prazo:'',msg:''};
+  a=a||{titulo:'',tar:'',pasta:null,limite:15,prazo:'',msg:'',extraValor:10,pix:emissor('duraes').pix||'',pixNome:'Vanessa · Santander',zap:emissor('duraes').tel||''};
   const ts=S.tar.filter(t=>t.empresa==='duraes').sort((x,y)=>(y.data||'').localeCompare(x.data||''));
   let pasta=a.pasta;
   sheet.innerHTML='<form id="fAl" novalidate><h2>'+(novo?'Novo álbum':'Editar álbum')+'</h2>'+
@@ -3212,6 +3216,10 @@ function formAlbum(a){const novo=!a;
   '<div class="fld"><span class="l">Pasta das fotos no Drive</span><div id="alPasta" class="hint" style="font-size:14px;color:var(--ink)">'+(pasta?esc(pasta.nome):'Nenhuma pasta escolhida')+'</div><div class="drvbtns"><button type="button" class="btn sm" id="alEsc">'+ico('i-folder')+(pasta?'Trocar pasta':'Escolher pasta no Drive')+'</button>'+(novo?'':'<button type="button" class="btn sm ghost" id="alAtu">Atualizar lista de fotos</button>')+'</div><span class="hint">Use a pasta que você mandou ao cliente. Subpastas (ex.: Cerimônia, Festa) viram filtros na galeria.</span></div>'+
   '<div class="two"><div class="fld"><label for="alLim">Limite de fotos</label><input id="alLim" type="number" min="0" inputmode="numeric" value="'+(a.limite||'')+'" placeholder="0 = sem limite"></div>'+
   '<div class="fld"><label for="alPr">Prazo para escolher</label><input id="alPr" type="date" value="'+esc(a.prazo||'')+'"></div></div>'+
+  '<div class="two"><div class="fld"><label for="alEx">Valor por foto extra (R$)</label><input id="alEx" inputmode="decimal" value="'+(a.extraValor?String(a.extraValor).replace('.',','):'')+'" placeholder="0 = não deixa passar do limite"></div>'+
+  '<div class="fld"><label for="alPix">Chave Pix (aparece para o cliente pagar as extras)</label><input id="alPix" value="'+esc(a.pix||'')+'" placeholder="CPF, CNPJ, e-mail, telefone ou chave aleatória"></div></div>'+
+  '<div class="two"><div class="fld"><label for="alPixN">Favorecido do Pix (nome · banco)</label><input id="alPixN" value="'+esc(a.pixNome||'')+'" placeholder="Ex.: Vanessa · Santander"></div>'+
+  '<div class="fld"><label for="alZap">WhatsApp para o comprovante</label><input id="alZap" inputmode="tel" value="'+esc(a.zap||'')+'" placeholder="Ex.: 11 99999-9999"></div></div>'+
   '<div class="fld"><label for="alMsg">Mensagem para o cliente</label><textarea id="alMsg" rows="2" placeholder="Ex.: Escolham as 80 fotos favoritas para o álbum de vocês ♥">'+esc(a.msg||'')+'</textarea></div>'+
   '<div class="err" id="alErr"></div><div class="formacts"><div class="left">'+(novo?'':'<button type="button" class="btn sm ghost danger" data-alb="apagar" data-id="'+a.id+'">Apagar</button>'+(a.status!=='aberto'?'<button type="button" class="btn sm ghost" data-alb="reabrir" data-id="'+a.id+'">Reabrir para o cliente</button>':''))+'</div><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn primary" type="submit">'+(novo?'Criar e gerar link':'Salvar')+'</button></div></form>';
   sheet.hidden=false;const q=x=>sheet.querySelector(x);
@@ -3232,7 +3240,7 @@ function formAlbum(a){const novo=!a;
         if(!fotos.length){err('Não achei fotos (JPG/PNG) nessa pasta.');btn.disabled=false;return}
         fotos.sort((x,y)=>(x.g+'/'+x.n).localeCompare(y.g+'/'+y.n,'pt',{numeric:true}));
         try{await dLinkPublico(pasta.id)}catch(_){err('Não consegui liberar a pasta para o cliente. Confira se sua conta é dona ou editora dela.');btn.disabled=false;return}}
-      const doc={titulo:titulo.slice(0,100),tar:q('#alTar').value,pasta,fotos,limite:lim,prazo:q('#alPr').value,msg:q('#alMsg').value.slice(0,500)};
+      const doc={titulo:titulo.slice(0,100),tar:q('#alTar').value,pasta,fotos,limite:lim,prazo:q('#alPr').value,msg:q('#alMsg').value.slice(0,500),extraValor:Math.max(0,parseValor(q('#alEx').value)||0),pix:q('#alPix').value.trim().slice(0,140),pixNome:q('#alPixN').value.trim().slice(0,80),zap:(q('#alZap').value.replace(/\D/g,'').replace(/^(?!55)(\d{10,11})$/,'55$1')).slice(0,15)};
       if(novo){Object.assign(doc,{status:'aberto',selecionadas:[],obs:'',criadoEm:agoraLocal(),criadoPor:meuMembro()||'',enviadoEm:''});
         const id=idAleatorio();await write(()=>db.collection('albuns').doc(id).set(doc));
         closeSheet();doc.id=id;mostrarLink(doc)}
@@ -3248,7 +3256,10 @@ function mostrarLink(a){const link=linkCliente_(a);
 function verSelecao(id){const a=S.albuns.find(x=>x.id===id);if(!a)return;
   const sel=arr(a.selecionadas),mapa=Object.fromEntries(arr(a.fotos).map(f=>[f.id,f])),fotos=sel.map(i=>mapa[i]).filter(Boolean);
   sheet.innerHTML='<form novalidate onsubmit="return false" style="max-width:760px"><div style="display:flex;align-items:center;gap:10px"><h2 style="flex:1">'+esc(a.titulo)+'</h2><button type="button" class="btn sm ghost" data-close>Fechar</button></div>'+
-    '<p class="muted" style="margin:0;font-size:14px">'+fotos.length+' fotos escolhidas'+(a.enviadoEm?' · enviada '+fmtQuando(a.enviadoEm):'')+'</p>'+(a.obs?'<div class="pushbox"><b>Recado do cliente</b><span>'+esc(a.obs)+'</span></div>':'')+
+    '<p class="muted" style="margin:0;font-size:14px">'+fotos.length+' fotos escolhidas'+(a.enviadoEm?' · enviada '+fmtQuando(a.enviadoEm):'')+'</p>'+
+    (()=>{const X=albExtras(a);return X.ex?'<div class="pushbox"><b>'+X.lim+' incluídas + '+X.ex+' extra'+(X.ex>1?'s':'')+' × '+$(X.v)+' = '+$(X.total)+'</b><span>'+(a.extraPago?'Pagamento das extras confirmado ✓':'Confira o Pix do cliente antes de liberar o download.')+'</span></div>':''})()+
+    '<div class="formacts" style="justify-content:flex-start">'+(a.liberado?'<span class="chip ok">Download liberado</span><button type="button" class="btn sm" data-wa="'+encodeURIComponent('Olá! Suas fotos estão liberadas para baixar: '+linkCliente_(a))+'">Avisar no WhatsApp</button><button type="button" class="btn sm ghost" data-alb="bloquear" data-id="'+a.id+'">Tirar o download</button>'
+      :'<button type="button" class="btn primary" data-alb="liberar" data-id="'+a.id+'">'+(albExtras(a).ex&&!a.extraPago?'Recebi o Pix · liberar download':'Liberar download para o cliente')+'</button>')+'</div>'+(a.obs?'<div class="pushbox"><b>Recado do cliente</b><span>'+esc(a.obs)+'</span></div>':'')+
     '<div class="formacts" style="justify-content:flex-start"><button type="button" class="btn primary" data-alb="pasta" data-id="'+a.id+'">'+ico('i-folder')+(a.pastaSel?'Abrir pasta das escolhidas':'Criar pasta com as escolhidas no Drive')+'</button><button type="button" class="btn" data-alb="nomes" data-id="'+a.id+'">Copiar nomes (Lightroom)</button>'+
     (a.status==='enviado'?'<button type="button" class="btn ghost" data-alb="baixado" data-id="'+a.id+'">Marcar como baixado</button>':a.status==='baixado'?'<button type="button" class="btn ghost" data-alb="producao" data-id="'+a.id+'">Enviado para produção</button>':'')+'</div>'+
     '<div class="selgrid">'+fotos.map(f=>'<figure><img src="'+thumbPub(f.id,300)+'" onerror="'+imgFallback(f.id,300)+'" alt="" loading="lazy" referrerpolicy="no-referrer"><figcaption>'+esc(f.n)+'</figcaption></figure>').join('')+'</div></form>';
@@ -3260,6 +3271,11 @@ async function albumAcao(b){const k=b.dataset.alb,id=b.dataset.id,a=S.albuns.fin
     if(k==='copiar'){dCopiar(linkCliente_(a));return}
     if(k==='editar'){formAlbum(a);return}
     if(k==='ver'){verSelecao(id);return}
+    if(k==='liberar'){const X=albExtras(a),up={liberado:true,liberadoEm:agoraLocal()};
+      if(X.ex&&!a.extraPago){up.extraPago=true;up.extraValorPago=X.total;
+        try{await write(()=>store.add('lanc',{tipo:'entrada',valor:X.total,data:hoje(),empresa:'duraes',categoria:'Venda de fotos / álbum',resp:'',descricao:('Fotos extras ('+X.ex+') · '+a.titulo).slice(0,200),pago:true}))}catch(_){}}
+      await write(()=>store.update('albuns',id,up));toast('Download liberado'+(X.ex&&!a.extraPago?' e '+$(X.total)+' lançado no Caixa':''));setTimeout(()=>verSelecao(id),800);return}
+    if(k==='bloquear'){await write(()=>store.update('albuns',id,{liberado:false}));toast('Download tirado do cliente');setTimeout(()=>verSelecao(id),800);return}
     if(k==='nomes'){const mapa=Object.fromEntries(arr(a.fotos).map(f=>[f.id,f.n]));const ns=arr(a.selecionadas).map(i=>mapa[i]).filter(Boolean);
       dCopiar(ns.map(n=>n.replace(/\.[^.]+$/,'')).join(', '));return}
     if(k==='baixado'||k==='producao'){await write(()=>store.update('albuns',id,{status:k}));toast(k==='baixado'?'Marcado como baixado':'Marcado como enviado para produção');closeSheet();return}
