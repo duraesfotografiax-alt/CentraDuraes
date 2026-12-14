@@ -2833,6 +2833,7 @@ async function envioAcao(b){const k=b.dataset.env,id=b.dataset.id;const e=(S.env
   if(k==='sinc'){b.disabled=true;b.textContent='atualizando…';try{await token();const r=await atualizarVivo(e,true);toast(r.n+' arquivos'+(r.mes?' de '+r.mes:'')+' no link')}catch(er){toast(er.message||'Não deu certo')}finally{b.disabled=false;b.textContent='atualizar agora'}return}
   if(k==='waTroca'){waSet('');closeSheet();toast('Na próxima vez a Central pergunta qual WhatsApp usar.');return}
   if(k==='mais'){sheet.innerHTML='<form novalidate onsubmit="return false"><div style="display:flex;align-items:center;gap:10px"><h2 style="flex:1">'+esc(e.titulo)+'</h2><button type="button" class="btn sm ghost" data-close>Fechar</button></div><div class="morenav">'+
+      '<button type="button" data-env="renomear" data-id="'+e.id+'">'+ico('i-edit')+'Mudar nome e mensagem</button>'+
       (e.pasta&&e.pasta.id?'<a href="https://drive.google.com/drive/folders/'+encodeURIComponent(e.pasta.id)+'" target="_blank" rel="noopener" class="mnlink">'+ico('i-drive')+'Abrir no Drive</a>':'')+
       (e.tipo==='carros'?'':'<button type="button" data-env="vivo" data-id="'+e.id+'">'+ico('i-folder')+(e.vivo?'Link fixo: trocar pasta ou desligar':'Transformar em link fixo (acompanha a pasta do Drive)')+'</button>')+
       '<button type="button" data-env="waTroca" data-id="'+e.id+'">'+ico('i-send')+'Trocar app do WhatsApp (agora: '+(waPref()==='business'?'Business':waPref()==='pessoal'?'pessoal':'perguntar')+')</button>'+
@@ -2841,6 +2842,14 @@ async function envioAcao(b){const k=b.dataset.env,id=b.dataset.id;const e=(S.env
   if(k==='download'){const novo=!e.soVer;b.disabled=true;const t0=b.textContent;
     try{if(!novo){await token();await protegerArquivos(e.arquivos||[],false,(n,t)=>{b.textContent='Liberando '+n+'/'+t+'…'})}await write(()=>store.update('envios',e.id,{soVer:novo}));toast(novo?'Agora o cliente só visualiza':'Download liberado para o cliente')}
     catch(er){toast(er.message||'Não deu certo');b.textContent=t0}finally{b.disabled=false}return}
+  if(k==='renomear'){sheet.innerHTML='<form id="fRen" novalidate style="max-width:520px"><h2>Mudar nome do envio</h2>'+
+      '<div class="fld"><label for="renT">Nome que o cliente vê</label><input id="renT" maxlength="100" value="'+esc(e.titulo||'')+'"></div>'+
+      '<div class="fld"><label for="renM">Mensagem para o cliente (opcional)</label><textarea id="renM" rows="3" maxlength="600">'+esc(e.msg||'')+'</textarea></div>'+
+      '<p class="hint" style="margin:0">O link continua o mesmo. O cliente vê o nome novo na próxima vez que abrir.</p>'+
+      '<div class="err" id="renErr"></div><div class="formacts"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn primary" type="submit">Salvar</button></div></form>';
+    sheet.hidden=false;const q=x=>sheet.querySelector(x);q('#renT').focus();
+    q('#fRen').onsubmit=async ev=>{ev.preventDefault();const t=q('#renT').value.trim();if(!t){q('#renErr').textContent='Escreva o nome.';return}
+      try{await write(()=>store.update('envios',e.id,{titulo:t.slice(0,100),msg:q('#renM').value.trim().slice(0,600)}))}catch(_){return}closeSheet();toast('Nome atualizado')};return}
   if(k==='ativo'){try{await write(()=>store.update('envios',e.id,{ativo:e.ativo===false}))}catch(_){return}closeSheet();toast(e.ativo===false?'Link reativado':'Link desativado');return}
   if(k==='apagar'){if(!armed['e'+id]){armed['e'+id]=b.innerHTML;b.textContent='Toque de novo para apagar';setTimeout(()=>{if(armed['e'+id]){b.innerHTML=armed['e'+id];delete armed['e'+id]}},3000);return}delete armed['e'+id];
     try{if(e.tipo==='carros'){const s=await carrosRef(e.id).get();for(const d of s.docs)await d.ref.delete()}await write(()=>store.del('envios',e.id))}catch(_){return}closeSheet();toast('Envio apagado')}}
