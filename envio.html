@@ -109,6 +109,11 @@ footer{text-align:center;color:var(--faint);font-size:12px;padding:0 0 30px}
 @keyframes g{to{transform:rotate(360deg)}}
 
 /* ===== visual moderno (camada por cima do estilo base) ===== */
+html,body{max-width:100%;overflow-x:hidden;overflow-x:clip}
+.zipm{position:fixed;inset:0;z-index:60;background:rgba(5,6,8,.7);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);display:flex;align-items:center;justify-content:center;padding:16px}
+.zipc{width:100%;max-width:480px;background:linear-gradient(180deg,#191c24,#121419);border:1px solid rgba(255,255,255,.09);border-radius:24px;padding:22px;box-shadow:0 30px 90px rgba(0,0,0,.6)}
+.zipc h2{font-family:var(--display);margin:0 0 10px;font-size:22px}.zipc ol{margin:0;padding-left:20px;display:grid;gap:8px;color:var(--muted);line-height:1.5}.zipc ol b{color:var(--ink)}
+.zipn{color:var(--faint);font-size:13px;line-height:1.5}.zipa{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;margin-top:12px}
 body{background:radial-gradient(1100px 600px at 50% -200px,color-mix(in srgb,var(--ac) 22%,transparent),transparent 70%),var(--bg);background-attachment:fixed}
 header{position:relative;padding:50px 0 24px;isolation:isolate}
 header::before{content:'';position:absolute;inset:-60px -50vw 0;background:var(--hero,none) center/cover;filter:blur(42px) saturate(1.25);opacity:.30;z-index:-1;-webkit-mask-image:linear-gradient(#000 25%,transparent);mask-image:linear-gradient(#000 25%,transparent)}
@@ -190,6 +195,8 @@ const baixarUrl=fid=>'https://drive.usercontent.google.com/download?id='+encodeU
 const ehVid=a=>/^video\//.test(a.mime||'');
 const plural=(n,a,b)=>n+' '+(n===1?a:b);
 let E=null,ref=null,ARQ=[],LISTA=[],cur=-1,filtro='';
+/* equipe ("Ver como o cliente" ou aparelho que usa a Central): não conta aberturas nem downloads */
+let EQUIPE=new URLSearchParams(location.search).get('eq')==='1';try{EQUIPE=EQUIPE||localStorage.getItem('centralEquipe')==='1'}catch(_){}
 
 function vazio(t,s){app.innerHTML='<div class="empty"><b>'+t+'</b>'+s+'</div>'}
 if(!id)vazio('Link incompleto','Confira se o link foi copiado inteiro.');
@@ -201,7 +208,7 @@ else{
     E=d.data();
     if(E.ativo===false)return vazio('Link desativado','Fale com quem te enviou para receber um link novo.');
     if(E.tipo==='carros')carregarCarros();else{ARQ=(E.arquivos||[]).map((a,i)=>Object.assign({i},a));if(E.vivo&&ARQ.some(a=>a.t))pintaVivo();else pinta();heroDe()}
-    const agora=new Date().toISOString();const up={aberturas:firebase.firestore.FieldValue.increment(1),ultimoAcesso:agora};if(!E.abertoEm)up.abertoEm=agora;ref.update(up).catch(()=>{});
+    if(!EQUIPE){const agora=new Date().toISOString();const up={aberturas:firebase.firestore.FieldValue.increment(1),ultimoAcesso:agora};if(!E.abertoEm)up.abertoEm=agora;ref.update(up).catch(()=>{})}
   }).catch(()=>vazio('Não consegui abrir','Verifique a internet e tente de novo.'));
 }
 
@@ -222,7 +229,7 @@ function pintaVivo(){
   const idPasta=k=>{const a=grupos[k]&&grupos[k][0];if(!a)return '';const seg=(a.g||'').split('/');const i=seg.indexOf(k);return pastas[seg.slice(0,i+1).join('/')]||''};
   LISTA=[];let corpo='';
   if(VP!=null&&grupos[VP]){const its=grupos[VP],subs=[...new Set(its.map(a=>a.resto))].sort((a,b)=>a.localeCompare(b,'pt',{numeric:true})),pid=idPasta(VP);
-    corpo='<div class="vpath"><button class="btn" data-vp="">'+ico('lt')+(VT==='v'?'Vídeos':'Fotos')+'</button><h2>'+esc(VP)+'</h2><small>'+plural(its.length,VT==='v'?'vídeo':'foto',VT==='v'?'vídeos':'fotos')+'</small>'+(!so&&pid&&its.length>1?'<a class="btn pri" href="https://drive.google.com/drive/folders/'+encodeURIComponent(pid)+'" target="_blank" rel="noopener" data-baixou>'+ico('fd')+'Baixar esta pasta</a>':'')+'</div>'+
+    corpo='<div class="vpath"><button class="btn" data-vp="">'+ico('lt')+(VT==='v'?'Vídeos':'Fotos')+'</button><h2>'+esc(VP)+'</h2><small>'+plural(its.length,VT==='v'?'vídeo':'foto',VT==='v'?'vídeos':'fotos')+'</small>'+(!so&&pid&&its.length>1?'<button class="btn pri" data-zip="'+esc(pid)+'">'+ico('dl')+'Baixar esta pasta (.zip)</button>':'')+'</div>'+
       subs.map(s=>{const x=its.filter(a=>a.resto===s),v=x.filter(ehVid),f=x.filter(a=>!ehVid(a));v.concat(f).forEach(a=>LISTA.push(a));return '<section class="gr">'+(s?'<div class="grh"><h2>'+esc(s)+'</h2></div>':'')+blocoArqs(v,f,so)+'</section>'}).join('')}
   else{VP=null;const soltos=grupos['']||[],v=soltos.filter(ehVid),f=soltos.filter(a=>!ehVid(a));
     corpo=(chaves.length?'<div class="pastas">'+chaves.map(k=>{const its=grupos[k],cap=its.find(a=>!ehVid(a))||its[0];return '<button class="pasta" data-vp="'+esc(k)+'"><span class="pim" style="background-image:url(\''+thumb(cap.id,500)+'\')"></span><span class="pbd">'+ico('fd')+'<b>'+esc(k)+'</b><small>'+plural(its.length,VT==='v'?'vídeo':'foto',VT==='v'?'vídeos':'fotos')+'</small></span></button>'}).join('')+'</div>':'')+
@@ -233,11 +240,21 @@ function pintaVivo(){
   app.innerHTML='<div class="wrap"><header>'+(el?'<div class="lg" style="background-image:url(\'logos/elite.jpg\')"></div>':'<img class="lg" src="logos/duraes.png" alt="Durães Fotografia">')+
     '<h1>'+esc(E.titulo||'Seus arquivos')+'</h1>'+(E.msg?'<p class="msg">'+esc(E.msg)+'</p>':'')+
     (E.mesNome?'<span class="lock" style="color:var(--ac);border-color:var(--ac)">Arquivos de '+esc(E.mesNome)+'</span>':'')+'<span class="meta">'+[vs.length?plural(vs.length,'vídeo','vídeos'):'',fs.length?plural(fs.length,'foto','fotos'):''].filter(Boolean).join(' e ')+(total&&!so?' · '+tam(total)+' · qualidade original':'')+'</span>'+
-    (so?'<span class="lock">🔒 Somente visualização</span>':'')+'</header></div>'+
+    (so?'<span class="lock">🔒 Somente visualização</span>':(ARQ.length>1&&E.pasta&&E.pasta.id?'<button class="btn pri" data-zip="'+esc(E.pasta.id)+'">'+ico('dl')+'Baixar tudo (.zip)</button>':''))+(EQUIPE?'<span class="lock">Visualização da equipe · não conta acesso</span>':'')+'</header></div>'+
     '<nav class="tabs"><div class="wrap">'+(vs.length?'<button data-vt="v" aria-pressed="'+(VT==='v')+'">'+ico('pl')+' Vídeos ('+vs.length+')</button>':'')+(fs.length?'<button data-vt="f" aria-pressed="'+(VT==='f')+'">Fotos ('+fs.length+')</button>':'')+'</div></nav>'+
     '<div class="wrap">'+corpo+(so?'':'<p class="tip">'+(iphone?'<b>No iPhone:</b> toque em <b>Baixar</b> e confirme. O arquivo vai para o app <b>Arquivos</b>; de lá, <b>Compartilhar → Salvar vídeo/imagem</b> manda para a galeria.':'<b>Dica:</b> toque em <b>Baixar</b> em cada arquivo, na qualidade original.')+' Para várias de uma vez, abra a pasta e use <b>Baixar esta pasta</b>.</p>')+'</div>'+
     '<footer>'+(el?'Elite Marketing Digital':'Durães Fotografia')+'</footer>'}
 function heroDe(){const a=ARQ.find(x=>!ehVid(x))||ARQ[0];if(a)document.documentElement.style.setProperty('--hero',"url('"+thumb(a.id,800)+"')")}
+/* Baixar tudo em .zip: o próprio Google Drive junta os arquivos num .zip (em partes de até 2 GB). Explica antes de abrir. */
+function zipAjuda(fid){const iphone=/iPhone|iPad|iPod/.test(navigator.userAgent),url='https://drive.google.com/drive/folders/'+encodeURIComponent(fid);
+  const m=document.createElement('div');m.id='zipm';m.className='zipm';
+  m.innerHTML='<div class="zipc"><h2>Baixar tudo de uma vez</h2><ol>'+
+    '<li>Toque em <b>Abrir para baixar</b>. A pasta abre no Google Drive.</li>'+
+    '<li>Lá, toque em <b>'+(iphone?'⋮ (três pontinhos) → Fazer download':'Fazer download de tudo')+'</b>'+(iphone?'':' (no alto, à direita)')+'.</li>'+
+    '<li>O Google junta tudo em um arquivo <b>.zip</b>. Se passar de 2 GB, ele divide em mais de um .zip.</li></ol>'+
+    '<p class="zipn">'+(iphone?'No iPhone o .zip vai para o app <b>Arquivos</b>. Toque nele para abrir a pasta com as fotos e os vídeos.':'Depois é só abrir o .zip (clique com o botão direito → Extrair tudo).')+' Prefere só algumas? Use o <b>Baixar</b> de cada arquivo.</p>'+
+    '<div class="zipa"><button class="btn" data-zipfechar>Voltar</button><a class="btn pri" href="'+url+'" target="_blank" rel="noopener" data-baixou data-zipfechar>'+ico('dl')+'Abrir para baixar</a></div></div>';
+  document.body.appendChild(m)}
 function rotulo(g){return g?g.split('/').join(' › '):''}
 function pinta(){
   const el=E.empresa==='elite',so=!!E.soVer;document.body.className=(el?'elite ':'')+(so?'sover':'');
@@ -251,7 +268,7 @@ function pinta(){
   LISTA=[];
   const secoes=mostrar.map(g=>{const its=ARQ.filter(a=>(a.g||'')===g),vs=its.filter(ehVid),fs=its.filter(a=>!ehVid(a));
     vs.concat(fs).forEach(a=>LISTA.push(a));
-    const head=(grupos.length>1||g)?'<div class="grh"><h2>'+esc(rotulo(g)||'Arquivos')+'</h2><small>'+[vs.length?plural(vs.length,'vídeo','vídeos'):'',fs.length?plural(fs.length,'foto','fotos'):''].filter(Boolean).join(' · ')+'</small>'+(!so&&pastas[g]&&its.length>1?'<a class="btn" href="https://drive.google.com/drive/folders/'+encodeURIComponent(pastas[g])+'" target="_blank" rel="noopener" data-baixou>'+ico('fd')+'Baixar esta pasta</a>':'')+'</div>':'';
+    const head=(grupos.length>1||g)?'<div class="grh"><h2>'+esc(rotulo(g)||'Arquivos')+'</h2><small>'+[vs.length?plural(vs.length,'vídeo','vídeos'):'',fs.length?plural(fs.length,'foto','fotos'):''].filter(Boolean).join(' · ')+'</small>'+(!so&&pastas[g]&&its.length>1?'<button class="btn" data-zip="'+esc(pastas[g])+'">'+ico('dl')+'Baixar esta pasta (.zip)</button>':'')+'</div>':'';
     return '<section class="gr">'+head+
       (vs.length?'<div class="vids">'+vs.map(a=>'<div class="it"><button class="th" data-ver="'+a.i+'" aria-label="Assistir '+esc(a.nome)+'"><img src="'+thumb(a.id,900)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onload="this.classList.add(\'ok\')" onerror="this.style.display=\'none\'"><span class="play"><span><svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg></span></span></button>'+
         '<div class="bd"><div class="nm">'+esc(a.nome)+'<small>Vídeo'+(a.size?' · '+tam(a.size):'')+'</small></div><div class="row"><button class="btn" data-ver="'+a.i+'">'+ico('pl')+'Assistir</button>'+(so?'':'<a class="btn pri" href="'+baixarUrl(a.id)+'" data-baixou rel="noopener">'+ico('dl')+'Baixar</a>')+'</div></div></div>').join('')+'</div>':'')+
@@ -259,7 +276,7 @@ function pinta(){
   app.innerHTML='<div class="wrap"><header>'+(el?'<div class="lg" style="background-image:url(\'logos/elite.jpg\')"></div>':'<img class="lg" src="logos/duraes.png" alt="Durães Fotografia">')+
     '<h1>'+esc(E.titulo||'Seus arquivos')+'</h1>'+(E.msg?'<p class="msg">'+esc(E.msg)+'</p>':'')+
     (E.vivo&&E.mesNome?'<span class="lock" style="color:var(--ac);border-color:var(--ac)">Arquivos de '+esc(E.mesNome)+'</span>':'')+'<span class="meta">'+desc+(total&&!so?' · '+tam(total)+' · qualidade original':'')+'</span>'+
-    (so?'<span class="lock">🔒 Somente visualização</span>':(ARQ.length>1&&E.pasta&&E.pasta.id?'<a class="btn pri" href="https://drive.google.com/drive/folders/'+encodeURIComponent(E.pasta.id)+'" target="_blank" rel="noopener" data-baixou>'+ico('fd')+'Baixar tudo</a>':''))+'</header></div>'+
+    (so?'<span class="lock">🔒 Somente visualização</span>':(ARQ.length>1&&E.pasta&&E.pasta.id?'<button class="btn pri" data-zip="'+esc(E.pasta.id)+'">'+ico('dl')+'Baixar tudo (.zip)</button>':''))+(EQUIPE?'<span class="lock">Visualização da equipe · não conta acesso</span>':'')+'</header></div>'+
     (grupos.length>1?'<nav class="tabs"><div class="wrap"><button data-f="" aria-pressed="'+(filtro==='')+'">Tudo ('+ARQ.length+')</button>'+grupos.map(g=>'<button data-f="'+esc(g)+'" aria-pressed="'+(filtro===g)+'">'+esc(rotulo(g)||'Outros')+' ('+ARQ.filter(a=>(a.g||'')===g).length+')</button>').join('')+'</div></nav>':'')+
     '<div class="wrap">'+secoes+
     (so?'<p class="tip">Este material está liberado <b>só para visualização</b>. Toque em um vídeo para assistir ou em uma foto para ampliar.</p>':
@@ -275,10 +292,12 @@ document.addEventListener('click',e=>{
   if(e.target.closest('[data-voltar]')){if(history.state&&history.state.c)history.back();else{history.replaceState(null,'','?e='+encodeURIComponent(id));vitrine();lista()}return}
   const tb=e.target.closest('[data-todas]');if(tb){baixarTodas(tb);return}
   if(e.target.closest('[data-copiar]')&&carAt){const u=location.origin+location.pathname+'?e='+encodeURIComponent(id)+'&c='+encodeURIComponent(carAt.id);(navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>{const b=e.target.closest('[data-copiar]');b.lastChild.textContent='Link copiado';},()=>prompt('Copie o link:',u));return}
+  const z=e.target.closest('[data-zip]');if(z){zipAjuda(z.dataset.zip);return}
+  if(e.target.closest('[data-zipfechar]')){const m=document.getElementById('zipm');if(m)setTimeout(()=>m.remove(),0);if(!e.target.closest('[data-baixou]'))return}
   const v=e.target.closest('[data-ver]');if(v){abrir(+v.dataset.ver);return}
   if(e.target.closest('[data-fechar]')){fechar();return}
   const nv=e.target.closest('[data-nav]');if(nv){passo(+nv.dataset.nav);return}
-  if(e.target.closest('[data-baixou]')&&ref)ref.update({baixados:firebase.firestore.FieldValue.increment(1),ultimoAcesso:new Date().toISOString()}).catch(()=>{});
+  if(e.target.closest('[data-baixou]')&&ref&&!EQUIPE)ref.update({baixados:firebase.firestore.FieldValue.increment(1),ultimoAcesso:new Date().toISOString()}).catch(()=>{});
 });
 document.addEventListener('contextmenu',e=>{if(E&&E.soVer&&e.target.tagName==='IMG')e.preventDefault()});
 document.addEventListener('keydown',e=>{if(view.hidden)return;if(e.key==='Escape')fechar();if(e.key==='ArrowRight')passo(1);if(e.key==='ArrowLeft')passo(-1)});

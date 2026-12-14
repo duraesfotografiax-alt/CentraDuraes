@@ -93,6 +93,7 @@ textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-rad
 @media (prefers-reduced-motion:no-preference){.spin{animation:sp .8s linear infinite}@keyframes sp{to{transform:rotate(360deg)}}}
 
 /* ===== visual moderno (camada por cima do estilo base) ===== */
+html,body{max-width:100%;overflow-x:hidden;overflow-x:clip}
 body{background:radial-gradient(1200px 620px at 50% -220px,rgba(255,106,31,.20),transparent 70%),var(--bg);background-attachment:fixed}
 header.top{position:relative;padding-block:48px 26px;isolation:isolate}
 header.top::before{content:'';position:absolute;inset:-60px -50vw 0;background:var(--hero,none) center/cover;filter:blur(42px) saturate(1.25);opacity:.30;z-index:-1;-webkit-mask-image:linear-gradient(#000 25%,transparent);mask-image:linear-gradient(#000 25%,transparent)}
