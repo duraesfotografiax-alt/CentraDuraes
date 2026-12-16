@@ -82,7 +82,7 @@ async function infoVideo(buf) {
     const v = (err.match(/Video: ([^\n]+)/) || [])[1] || '', au = (err.match(/Audio: ([^\n]+)/) || [])[1] || '', du = (err.match(/Duration: (\d+):(\d+):(\d+)/) || []);
     const seg = du.length ? (+du[1]) * 3600 + (+du[2]) * 60 + (+du[3]) : 0;
     const cod = (v.match(/^([a-z0-9]+)/i) || [])[1] || '?', res = (v.match(/(\d{3,5})x(\d{3,5})/) || []).slice(1).join('x') || '?', fps = (v.match(/([\d.]+) fps/) || [])[1] || '?';
-    return { audio: !!au, seg, txt: `${cod} ${res} ${fps}fps ${seg}s ${au ? 'com áudio' : 'sem áudio'} ${Math.round(buf.length / 1e6)}MB` };
+    return { audio: !!au, seg, w: +(res.split('x')[0]) || 0, h: +(res.split('x')[1]) || 0, fps: +fps || 0, bytes: buf.length, txt: `${cod} ${res} ${fps}fps ${seg}s ${au ? 'com áudio' : 'sem áudio'} ${Math.round(buf.length / 1e6)}MB` };
   } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
 }
 // Converte para MP4 H.264 + AAC. seguro = receita mais rígida (1080x1920 exato, 30 fps constante, áudio estéreo sempre presente), usada se a primeira conversão também for recusada
@@ -93,7 +93,16 @@ async function transcodificar(a, seguro, tipo) {
   try {
     fs.writeFileSync(ent, a.buf);
     let args;
-    if (!seguro) {
+    if (seguro === 4) { // receita leve: 1080x1920 (ou 1080 de largura), 30 fps, ~3,5 Mbps => arquivo pequeno e dentro do que o Instagram pede
+      const inf = await infoVideo(a.buf).catch(() => ({ audio: true }));
+      const vert = tipo === 'reels' || tipo === 'stories';
+      const vf = vert ? 'scale=1080:1920:force_original_aspect_ratio=decrease,pad=1080:1920:(ow-iw)/2:(oh-ih)/2:black,setsar=1,format=yuv420p' : "scale='min(1080,iw)':-2,setsar=1,format=yuv420p";
+      args = inf.audio
+        ? ['-y', '-i', ent, '-map', '0:v:0', '-map', '0:a:0']
+        : ['-y', '-i', ent, '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100', '-map', '0:v:0', '-map', '1:a:0', '-shortest'];
+      args.push('-map_metadata', '-1', '-map_chapters', '-1', '-sn', '-dn', '-af', 'aresample=async=1', '-vf', vf, '-r', '30', '-fps_mode', 'cfr', '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.0', '-preset', 'veryfast', '-crf', '26', '-maxrate', '3500k', '-bufsize', '7M', '-g', '60', '-bf', '2', '-pix_fmt', 'yuv420p',
+        '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-ar', '44100', '-movflags', '+faststart', sai);
+    } else if (!seguro) {
       args = ['-y', '-i', ent, '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-maxrate', '8M', '-bufsize', '16M', '-pix_fmt', 'yuv420p',
         '-vf', "scale='min(1080,iw)':-2", '-r', '30', '-profile:v', 'high', '-level', '4.1', '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-movflags', '+faststart', sai];
     } else {
@@ -115,9 +124,18 @@ async function transcodificar(a, seguro, tipo) {
       pr.on('close', (c) => { clearTimeout(t); c === 0 ? ok() : no(new Error('Não consegui converter o vídeo (ffmpeg ' + c + ').')); });
     });
     const buf = fs.readFileSync(sai);
-    console.log(`Postagens: vídeo convertido${seguro ? (seguro === 2 ? ' (receita mínima)' : ' (receita segura)') : ''} (${Math.round(a.buf.length / 1e6)} MB → ${Math.round(buf.length / 1e6)} MB)`);
-    return { buf, mime: 'video/mp4', nome: String(a.nome || 'video').replace(/\.\w+$/, '') + '.mp4', video: true, convertido: seguro === 2 ? 3 : seguro ? 2 : 1 };
+    console.log(`Postagens: vídeo convertido${seguro ? (seguro === 4 ? ' (receita leve)' : seguro === 2 ? ' (receita mínima)' : ' (receita segura)') : ''} (${Math.round(a.buf.length / 1e6)} MB → ${Math.round(buf.length / 1e6)} MB)`);
+    return { buf, mime: 'video/mp4', nome: String(a.nome || 'video').replace(/\.\w+$/, '') + '.mp4', video: true, convertido: seguro === 4 ? 4 : seguro === 2 ? 3 : seguro ? 2 : 1 };
   } finally { try { fs.rmSync(dir, { recursive: true, force: true }); } catch (_) {} }
+}
+// Vídeo pesado (celular 1440p/60 fps, mais de ~80 MB) é convertido ANTES de tentar enviar: o Instagram costuma recusar esse tipo de arquivo
+async function prepararVideo(x, tipo) {
+  if (!x || !x.video || x.convertido) return x;
+  try {
+    const i = await infoVideo(x.buf);
+    if (x.buf.length > 80e6 || i.fps > 31 || i.w > 1080 || i.h > 1920) return await transcodificar(x, 4, tipo);
+  } catch (e) { console.error('Postagens: não consegui preparar o vídeo antes do envio: ' + e.message); }
+  return x;
 }
 
 // ---------- Facebook ----------
@@ -424,9 +442,11 @@ async function publicarAgendados({ db, usuarios, enviar, ehAdm, membroDe, agoraI
       if (!pag && (p.pubIG || p.pubFB)) throw new Error(`A loja ${lj.nome || ''} não está ligada a uma Página/Instagram liberado para a Central.`);
       const arqs = [];
       for (const a of p.arquivos || []) { const x = await baixar(a); if (!x.video) x.jpg = await paraJpeg(x, p.tipo, a.corte); arqs.push(x); }
+      const orig = arqs.slice();
+      for (let i = 0; i < arqs.length; i++) if (arqs[i].video) arqs[i] = await prepararVideo(arqs[i], p.tipo);
       if (!arqs.length) throw new Error('Nenhum arquivo escolhido para publicar.');
       const legenda = String(p.legenda || '').slice(0, 2200);
-      const orig = arqs.slice(); let infoOrig = '';
+      let infoOrig = '';
       for (let tent = 0; tent < 3; tent++) {
         erros.length = 0;
         if (p.pubIG && !feito.ig) {
@@ -447,9 +467,9 @@ async function publicarAgendados({ db, usuarios, enviar, ehAdm, membroDe, agoraI
         }
         // formato de vídeo recusado: converte para H.264/AAC (que todos aceitam) e tenta de novo só o que faltou
         if (!erros.length || tent === 2 || !erros.some((m) => FORMATO_RECUSADO.test(m)) || !orig.some((a) => a.video)) break;
-        console.log(`Postagens: ${lj.nome} · ${p.titulo}: formato recusado, convertendo o vídeo (${tent === 0 ? 'receita mínima' : 'receita segura'}) e tentando de novo`);
+        console.log(`Postagens: ${lj.nome} · ${p.titulo}: formato recusado, convertendo o vídeo (tentativa ${tent + 2}) e tentando de novo`);
         if (!infoOrig) { const v0 = orig.find((a) => a.video); try { infoOrig = (await infoVideo(v0.buf)).txt; } catch (_) {} }
-        try { for (let i = 0; i < arqs.length; i++) if (arqs[i].video) arqs[i] = await transcodificar(orig[i], tent === 0 ? 2 : true, p.tipo); }
+        try { for (let i = 0; i < arqs.length; i++) if (arqs[i].video) arqs[i] = await transcodificar(orig[i], tent === 0 ? (arqs[i].convertido === 4 ? true : 4) : (arqs[i].convertido === 3 ? true : 2), p.tipo); }
         catch (e) { erros.push(e.message); break; }
       }
       if (erros.some((m) => FORMATO_RECUSADO.test(m)) && infoOrig) erros.push(`[vídeo original: ${infoOrig}; já tentei converter 2 vezes]`);
@@ -510,16 +530,17 @@ async function publicarSerie({ db, ref, p, lj, pag, feito, usuarios, enviar, ehA
       if (!a) { it.ig = it.ig || '-'; it.fb = it.fb || '-'; it.tt = it.tt || '-'; it.yt = it.yt || '-'; continue; }
       let x = await baixar(a); if (!x.video) x.jpg = await paraJpeg(x, p.tipo === 'reels' || p.tipo === 'feed' ? p.tipo : 'stories', a.corte);
       const xOrig = x;
+      x = await prepararVideo(x, p.tipo === 'reels' || p.tipo === 'feed' ? p.tipo : 'stories');
       const n = it.i + 1;
       const tipo = p.tipo === 'reels' || p.tipo === 'feed' ? p.tipo : 'stories';
       const leg = tipo === 'stories' ? '' : String(it.legenda || p.legenda || '').slice(0, 2200);
       const comConversao = async (fn) => { // se recusarem o formato do vídeo, converte e tenta mais uma vez
         try { return await fn(x); }
         catch (e) {
-          if (x.video && !x.convertido && FORMATO_RECUSADO.test(e.message)) {
-            const orig = x; x = await transcodificar(orig, 2, tipo);
+          if (x.video && (!x.convertido || x.convertido === 4) && FORMATO_RECUSADO.test(e.message)) {
+            const orig = xOrig; x = await transcodificar(orig, x.convertido === 4 ? true : 4, tipo);
             try { return await fn(x); }
-            catch (e2) { if (!FORMATO_RECUSADO.test(e2.message)) throw e2; x = await transcodificar(orig, true, tipo); return await fn(x); }
+            catch (e2) { if (!FORMATO_RECUSADO.test(e2.message)) throw e2; x = await transcodificar(orig, 2, tipo); return await fn(x); }
           }
           throw e;
         }
