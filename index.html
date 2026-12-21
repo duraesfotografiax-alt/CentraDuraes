@@ -4051,6 +4051,7 @@ function formAuto(pst){const l=S.lojas.find(x=>x.id===pst.loja),pg=pagDaLoja(l);
     '<div class="fld" id="auSLb" hidden><label for="auSLde">Qual post ele linka</label><select id="auSLde"></select></div>'+
     '<div class="fld"><label for="auSMarc">Marcar pessoas no story</label><input id="auSMarc" value="'+esc(arr(pst.marcarPos).map(m=>'@'+m.u).join(' '))+'" placeholder="@pessoa @outra"><span class="hint">Arraste cada etiqueta na prévia para escolher onde ela fica.</span></div>'+
     '<div class="fld"><label for="auSMus">Música do story (lembrete)</label><input id="auSMus" maxlength="100" value="'+esc(pst.storyMusica||'')+'" placeholder="Nome da música + artista"><span class="hint">O Instagram não deixa nenhum aplicativo pôr música em story. Escreva aqui e a Central lembra quem posta, na tela do passo a passo.</span></div>'+
+    '<div class="fld" id="auRepW"><span class="l">Repetir em mais dias</span><span class="hint">Story bom vale postar mais de uma vez. Toque em <b>+ Mais um dia</b> e escolha a data e a hora de cada repetição. Com vários stories escolhidos, cada repetição solta todos de novo, com o mesmo espaçamento entre eles.</span><div id="auRepL" style="display:grid;gap:6px;margin:6px 0"></div><button type="button" class="btn sm" id="auRepAdd">+ Mais um dia</button></div>'+
     '<div class="fld"><span class="l">Prévia do story (arraste)</span><div id="auStage" style="position:relative;width:180px;aspect-ratio:9/16;border-radius:14px;background:#222 center/cover;overflow:hidden;touch-action:none;border:1px solid var(--line)"></div></div></div>'+
     '<div class="fld"><span class="l" style="display:flex;justify-content:space-between;align-items:center;gap:8px">Arquivos do Drive<button type="button" class="btn sm ghost" id="auTodos" hidden>Marcar todos</button></span><div id="auArqs"><div class="spinner"></div></div><span class="hint" id="auDica"></span></div>'+
     '<div id="auCorte"></div>'+
@@ -4060,7 +4061,12 @@ function formAuto(pst){const l=S.lojas.find(x=>x.id===pst.loja),pg=pagDaLoja(l);
     '<div class="fld" id="auSerieW" hidden><label for="auFim" id="auFimL">Último sai em</label><input id="auFim" type="datetime-local" value="'+esc((pst.fila&&pst.fila.length>1&&pst.quandoFim)||'')+'"><span class="hint" id="auSerieTx"></span><div id="auLegs" class="auLegs"></div></div>'+
     '<div class="err" id="auErr"></div><div class="formacts"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn primary" type="submit">Agendar</button></div></form>';
   sheet.hidden=false;const q=x=>sheet.querySelector(x),err=m=>{q('#auErr').textContent=m};
-  const cont=()=>{const t=q('#auLeg').value,h=(t.match(/#[\wÀ-ÿ]+/g)||[]).length;q('#auCont').textContent=t.length+'/2200 caracteres · '+h+'/30 hashtags';const st=q('#auTipo').value==='stories';q('#auLegW').hidden=st;q('#auLegAj').hidden=st;q('#auTagW').hidden=st;q('#auStW').hidden=!st;if(st)stDesenha();capaUI()};
+  let extras=(pst.tipo==='stories'&&Array.isArray(pst.fila)&&pst.fila.length>1&&(pst.arquivos||[]).length===1)?pst.fila.slice(1).map(x=>String(x.quando||'').slice(0,16)).filter(Boolean):[];
+  const repUI=()=>{const L=q('#auRepL');if(!L)return;L.innerHTML=extras.map((v,i)=>'<div style="display:flex;gap:6px;align-items:center"><span class="muted" style="min-width:22px">'+(i+2)+'ª</span><input type="datetime-local" data-rep="'+i+'" value="'+esc(v)+'" style="flex:1"><button type="button" class="btn sm ghost danger" data-repx="'+i+'" aria-label="Tirar">✕</button></div>').join('')};
+  q('#auRepAdd').onclick=()=>{const ult=extras.length?extras[extras.length-1]:(q('#auQ').value||'');let v='';if(ult){const d=new Date(ult);d.setDate(d.getDate()+1);v=iso(d)+'T'+pad(d.getHours())+':'+pad(d.getMinutes())}extras.push(v);repUI()};
+  q('#auRepL').addEventListener('input',e=>{const el=e.target.closest('[data-rep]');if(el)extras[+el.dataset.rep]=el.value});
+  q('#auRepL').addEventListener('click',e=>{const b=e.target.closest('[data-repx]');if(b){extras.splice(+b.dataset.repx,1);repUI()}});
+  const cont=()=>{const t=q('#auLeg').value,h=(t.match(/#[\wÀ-ÿ]+/g)||[]).length;q('#auCont').textContent=t.length+'/2200 caracteres · '+h+'/30 hashtags';const st=q('#auTipo').value==='stories';q('#auLegW').hidden=st;q('#auLegAj').hidden=st;q('#auTagW').hidden=st;q('#auStW').hidden=!st;if(st){stDesenha();repUI()}capaUI()};
   const dica=()=>{const t=q('#auTipo').value;q('#auDica').textContent=t==='carrossel'?'Escolha de 2 a 10 arquivos, na ordem em que vão aparecer.':t==='reels'?'Escolha 1 ou vários vídeos (vertical 9:16). Com vários, cada vídeo vira um Reels separado, um de cada vez, até a data do último.':t==='stories'?'Escolha 1 ou vários (fotos ou vídeos verticais), na ordem em que vão sair. Com vários, a Central solta um de cada vez, espalhados até a data do último.':'Escolha 1 ou várias fotos. Com várias, cada uma vira um post separado, espalhados até a data do último.'};
   const stPos={link:pst.storyPos||{x:0.5,y:0.8},m:{}};arr(pst.marcarPos).forEach(m=>{stPos.m[m.u]={x:+m.x,y:+m.y}});
   const stUsers=()=>usersTx(q('#auSMarc').value).slice(0,10);
@@ -4230,11 +4236,26 @@ function formAuto(pst){const l=S.lojas.find(x=>x.id===pst.loja),pg=pagDaLoja(l);
     if(stL&&!stDe)return err('Escolha qual post este story linka.');
     if(stL&&serieOn)return err('Story com link: agende um arquivo por card (não dá para fazer vários de uma vez).');
     const marcarPos=tipo==='stories'?stUsers().map(u=>({u,x:+(stPos.m[u]||{x:0.5}).x.toFixed(3),y:+(stPos.m[u]||{y:0.5}).y.toFixed(3)})):[];
+    /* stories repetidos em mais dias: cada linha extra solta de novo o(s) story(s), com o mesmo espaçamento entre eles */
+    const repsOk=tipo==='stories'&&!stL?extras.filter(Boolean):[];
+    if(tipo==='stories'&&stL&&extras.filter(Boolean).length)return err('Story com link não sai sozinho, então não dá para repetir em mais dias. Tire as repetições.');
+    if(repsOk.some(v=>v<=agoraLocal()))return err('Uma das repetições está com data/hora que já passou.');
+    const base=serieOn?hs:[qd],baseI=serieOn?sel.map((_,i)=>i):[0];
+    let filaF=serieOn?hs.map((t,i)=>Object.assign({i,quando:t,ig:'',fb:'',tt:'',legenda:tipo==='stories'?'':String(legs[sel[i].id]||'').trim().slice(0,2200)},itemCfg[sel[i].id]?{plat:itemCfg[sel[i].id].plat,ytForm:itemCfg[sel[i].id].ytForm||'',ytTitulo:itemCfg[sel[i].id].ytTitulo||''}:{})):[];
+    if(repsOk.length){
+      if(!serieOn)filaF=[{i:0,quando:qd,ig:'',fb:'',tt:'',legenda:''}];
+      const t0=new Date(base[0]).getTime();
+      for(const v of repsOk){const ini=new Date(v).getTime();
+        base.forEach((t,k)=>{const d=new Date(ini+(new Date(t).getTime()-t0));const c=itemCfg[sel[baseI[k]].id];
+          filaF.push(Object.assign({i:baseI[k],quando:iso(d)+'T'+pad(d.getHours())+':'+pad(d.getMinutes()),ig:'',fb:'',tt:'',legenda:''},c?{plat:c.plat,ytForm:c.ytForm||'',ytTitulo:c.ytTitulo||''}:{}))})}
+      filaF.sort((a,b)=>a.quando.localeCompare(b.quando));
+    }
+    const comFila=serieOn||repsOk.length>0,agF=filaF.map(x=>x.quando);
     const b=q('#fAu button[type=submit]');b.disabled=true;b.textContent='Preparando arquivos…';
     try{for(const f of sel)await deixarPublico(f.id);
-      const doc={tipo,legenda:leg.slice(0,2200),colab,marcar:tipo==='stories'?marcarPos.map(m=>m.u):marcar,marcarPos,storyLink:stL,storyMusica:tipo==='stories'?q('#auSMus').value.trim().slice(0,100):'',storyDe:stDe,storyPos:stL?{x:+stPos.link.x.toFixed(3),y:+stPos.link.y.toFixed(3)}:null,storyUrl:'',storyAvisoEspera:'',avisoAuto:'',quando:serieOn?hs[0]:qd,pubIG:ig,pubFB:fb,pubTT:tt,pubYT:yt,ytForm:yt?ytF:'',ytTitulo:yt?q('#auYTT').value.trim().slice(0,95):'',ytPriv:yt?q('#auYTV').value:'',audio:(ig&&audio&&(tipo==='reels'||(tipo==='feed'&&vid>0)))?audio:null,capaMs:(tipo==='reels'&&!serieOn&&sel.length===1)?capaMs:0,arquivos:sel.map(f=>Object.assign({id:f.id,nome:f.name,mime:f.mimeType},cortes[f.id]!=null&&(tipo==='feed'||tipo==='carrossel')?{corte:cortes[f.id]}:{})),pubStatus:'aguardando',pubErro:'',pubFeito:{},status:'programado',programadoPor:meuMembro()||'',programadoEm:agoraLocal(),
-        fila:serieOn?hs.map((t,i)=>Object.assign({i,quando:t,ig:'',fb:'',tt:'',legenda:tipo==='stories'?'':String(legs[sel[i].id]||'').trim().slice(0,2200)},itemCfg[sel[i].id]?{plat:itemCfg[sel[i].id].plat,ytForm:itemCfg[sel[i].id].ytForm||'',ytTitulo:itemCfg[sel[i].id].ytTitulo||''}:{})):[],agenda:serieOn?hs:[],qtd:serieOn?hs.length:1,quandoIni:serieOn?hs[0]:qd,quandoFim:serieOn?hs[hs.length-1]:qd};
-      await write(()=>store.update('posts',pst.id,doc));closeSheet();toast(serieOn?hs.length+' '+(({stories:'stories',reels:'reels',feed:'posts'})[tipo])+' agendados até '+fmtQuando(hs[hs.length-1]):ja?'A Central vai publicar nos próximos minutos':'Agendado: '+fmtQuando(qd)+' · '+[ig&&'Instagram',fb&&'Facebook',tt&&'TikTok'].filter(Boolean).join(' + '))}
+      const doc={tipo,legenda:leg.slice(0,2200),colab,marcar:tipo==='stories'?marcarPos.map(m=>m.u):marcar,marcarPos,storyLink:stL,storyMusica:tipo==='stories'?q('#auSMus').value.trim().slice(0,100):'',storyDe:stDe,storyPos:stL?{x:+stPos.link.x.toFixed(3),y:+stPos.link.y.toFixed(3)}:null,storyUrl:'',storyAvisoEspera:'',avisoAuto:'',quando:comFila?agF[0]:qd,pubIG:ig,pubFB:fb,pubTT:tt,pubYT:yt,ytForm:yt?ytF:'',ytTitulo:yt?q('#auYTT').value.trim().slice(0,95):'',ytPriv:yt?q('#auYTV').value:'',audio:(ig&&audio&&(tipo==='reels'||(tipo==='feed'&&vid>0)))?audio:null,capaMs:(tipo==='reels'&&!serieOn&&sel.length===1)?capaMs:0,arquivos:sel.map(f=>Object.assign({id:f.id,nome:f.name,mime:f.mimeType},cortes[f.id]!=null&&(tipo==='feed'||tipo==='carrossel')?{corte:cortes[f.id]}:{})),pubStatus:'aguardando',pubErro:'',pubFeito:{},status:'programado',programadoPor:meuMembro()||'',programadoEm:agoraLocal(),
+        fila:comFila?filaF:[],agenda:comFila?agF:[],qtd:comFila?filaF.length:1,quandoIni:comFila?agF[0]:qd,quandoFim:comFila?agF[agF.length-1]:qd};
+      await write(()=>store.update('posts',pst.id,doc));closeSheet();toast(comFila?filaF.length+' '+(({stories:'stories',reels:'reels',feed:'posts'})[tipo])+' agendados até '+fmtQuando(agF[agF.length-1]):ja?'A Central vai publicar nos próximos minutos':'Agendado: '+fmtQuando(qd)+' · '+[ig&&'Instagram',fb&&'Facebook',tt&&'TikTok'].filter(Boolean).join(' + '))}
     catch(er){err(er.message);b.disabled=false;b.textContent='Agendar'}};
 }
 
