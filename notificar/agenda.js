@@ -136,7 +136,14 @@ async function sincronizar({ db, hoje }) {
         if (dia && dia !== t.data) up.data = dia;
         if (hora !== (t.hora || '')) up.hora = hora;
         if ((e.location || '') !== (t.local || '')) up.local = String(e.location || '').slice(0, 200);
-      } else if (dia && dia !== t.prazo) up.prazo = dia;
+      } else if (dia && dia !== t.prazo) {
+        // foto + vídeo com prazos separados: muda o prazo da parte pendente que está na agenda e recalcula o próximo
+        if (t.prazoFoto || t.prazoVideo) {
+          const ps = [['fotoEm', 'prazoFoto'], ['videoEm', 'prazoVideo']].filter(([em]) => !t[em]);
+          for (const [, pz] of ps) if ((t[pz] || t.prazo) === t.prazo) up[pz] = dia;
+          up.prazo = ps.map(([, pz]) => up[pz] || t[pz]).filter(Boolean).sort()[0] || dia;
+        } else up.prazo = dia;
+      }
       if (Object.keys(up).length) { await ref.update(up); Object.assign(t, up); console.log(`Google Agenda: "${t.titulo}" atualizado pela agenda do Google (${Object.keys(up).join(', ')})`); }
       slot.eh = eh; slot.h = hashDes(tipo === 'ent' ? montarEnt(t) : montarCap(t)); slot.d = tipo === 'ent' ? t.prazo : t.data;
     } else {

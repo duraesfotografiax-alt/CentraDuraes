@@ -25,6 +25,12 @@ function addDias(s, n) { const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.ge
 function dm(s) { const [, m, d] = s.split('-'); return `${d}/${m}`; }
 const arr = (v) => (Array.isArray(v) ? v : v ? [v] : []);
 const membroDe = (u) => (TEAM.includes(u.membro) ? u.membro : TEAM.find((p) => p.toLowerCase() === String(u.nome || '').trim().split(/\s+/)[0].toLowerCase()) || '');
+// Durães com foto + vídeo: diz de qual parte é o próximo prazo (" (fotos)" / " (vídeo)"); vazio quando vale para o trabalho todo
+const parteTx = (t) => {
+  if (t.empresa !== 'duraes' || !(t.midia === 'ambos' || (!t.midia && t.tipo === 'casamento'))) return '';
+  const f = [['fotoEm', 'prazoFoto', ' (fotos)'], ['videoEm', 'prazoVideo', ' (vídeo)']].filter(([em, pz]) => !t[em] && (t[pz] || t.prazo) === t.prazo);
+  return f.length === 1 ? f[0][2] : '';
+};
 const ehAdm = (u) => u.papel === 'adm' || String(u.email || '').toLowerCase() === ADMIN_EMAIL;
 
 // "Já avisei isso?" — o que já foi avisado nunca deixa de ter sido, então a lista fica guardada em UM documento (config/avisosVistos)
@@ -323,8 +329,8 @@ async function rodada() {
       const ent = ts.filter((t) => emEdicao(t) && t.prazo && t.prazo >= hoje && t.prazo <= em2);
       if (hj.length) lin.push('Hoje: ' + hj.map((t) => t.titulo + (t.hora ? ' ' + t.hora : '')).join(', '));
       if (am.length) lin.push('Amanhã: ' + am.map((t) => t.titulo).join(', '));
-      if (ent.length) lin.push('Entregar até ' + dm(em2) + ': ' + ent.map((t) => t.titulo).join(', '));
-      if (atr.length) lin.push('Atrasadas: ' + atr.map((t) => t.titulo).join(', '));
+      if (ent.length) lin.push('Entregar até ' + dm(em2) + ': ' + ent.map((t) => t.titulo + parteTx(t)).join(', '));
+      if (atr.length) lin.push('Atrasadas: ' + atr.map((t) => t.titulo + parteTx(t)).join(', '));
       const mm = membroDe(u), tfs = tarefasAg.filter((t) => ocorre(t, hoje) && !(t.feito || {})[hoje] && (!arr(t.para).length || arr(t.para).includes(mm) || (!mm && ehAdm(u))));
       if (tfs.length) lin.unshift('Tarefas de hoje: ' + tfs.map((t) => t.titulo + (t.hora ? ' ' + t.hora : '')).join(', '));
       const progr = posts.filter((p) => p.status === 'pronto' && lojas[p.loja] && (ehAdm(u) || [lojas[p.loja].postagem || 'Vanessa', lojas[p.loja].postagem2].includes(membroDe(u))));
@@ -342,7 +348,7 @@ async function rodada() {
       if (await jaFoi(chave)) continue;
       const dias = Math.round((new Date(hoje) - new Date(t.prazo)) / 864e5);
       for (const u of usuarios.filter((u) => naEdicao(u, t) || ehAdm(u))) {
-        await enviar(u, `Edição atrasada: ${t.titulo}`, `O prazo era ${dm(t.prazo)} (${dias} dia(s) atrás). Edição: ${arr(t.edicao).filter((k) => !String(k).startsWith('f:')).join(', ') || 'ninguém marcado'}.`);
+        await enviar(u, `Edição atrasada: ${t.titulo}${parteTx(t)}`, `O prazo era ${dm(t.prazo)} (${dias} dia(s) atrás). Edição: ${arr(t.edicao).filter((k) => !String(k).startsWith('f:')).join(', ') || 'ninguém marcado'}.`);
       }
       await marcar(chave);
     }

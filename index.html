@@ -219,6 +219,21 @@ h3{font-size:12px;text-transform:uppercase;letter-spacing:.08em;color:var(--mute
 .card::before{content:"";position:absolute;left:0;top:0;bottom:0;width:3px;background:var(--c)}
 .card.elite{--c:var(--elite)} .card.duraes{--c:var(--duraes)}
 .card:hover{border-color:var(--line2)}
+/* Durães: faixa no topo diz de longe se o trabalho é foto (dourado), vídeo (roxo, com furos de filme) ou os dois (dividida). Parte já entregue fica verde. */
+.mfx{display:flex;margin:-12px -12px 2px;border-radius:11px 11px 0 0;overflow:hidden;container-type:inline-size}
+.mfx>*{flex:1;display:flex;align-items:center;gap:7px;padding:4px 12px;min-height:36px;min-width:0;border:0;margin:0;text-align:left;font:inherit;font-size:12px;font-weight:800;letter-spacing:.08em;text-transform:uppercase;line-height:1.1;white-space:nowrap}
+.mfx>button{cursor:pointer}.mfx>button:hover{filter:brightness(1.1)}.mfx>button:focus-visible{outline:2px solid var(--ink);outline-offset:-3px}
+.mfx svg.i{width:17px;height:17px;stroke-width:2.2;flex:none}
+.mfx small{display:block;font-size:10.5px;letter-spacing:0;font-weight:700}
+.mfx .f{background:#E2B24C;color:#241a04}
+.mfx .v{background:radial-gradient(circle,#1a1030 0 1.6px,transparent 2px) 0 0/9px 6px repeat-x,radial-gradient(circle,#1a1030 0 1.6px,transparent 2px) 0 100%/9px 6px repeat-x,#A98BFF;color:#1a1030}
+.mfx .ok{background:#34D399;color:#04261a}
+@media (max-width:760px){.mfx>button{min-height:44px}}
+@container (max-width:200px){.mfx .meio{padding:4px 8px;gap:5px;letter-spacing:.02em}}
+@container (max-width:165px){.mfx .meio:not(.ok) svg.i{display:none}}
+.card.mfoto,.post.mfoto{--c:#E2B24C;background:linear-gradient(rgba(226,178,76,.07),rgba(226,178,76,.07)),var(--panel2);border-color:rgba(226,178,76,.38)}
+.card.mvideo,.post.mvideo{--c:#A98BFF;background:linear-gradient(rgba(169,139,255,.09),rgba(169,139,255,.09)),var(--panel2);border-color:rgba(169,139,255,.42)}
+.card.mambos{--c:linear-gradient(#E2B24C 50%,#A98BFF 50%)}
 .card.dragging{opacity:.4}
 .card .t{font-weight:800;overflow-wrap:break-word;min-width:0;flex:1;line-height:1.25}
 .card .meta{font-size:12.5px;color:var(--muted);display:flex;flex-direction:column;gap:3px}
@@ -938,13 +953,44 @@ function nomeDe(k){if(String(k).startsWith('f:')){const f=S.freelas.find(x=>'f:'
 function av(k,lg){const n=nomeDe(k);const fr=String(k).startsWith('f:');return '<span class="av'+(lg?' lg':'')+(fr?' fr':'')+'" style="background:'+(TCOR[k]||'#8C92A4')+'" title="'+esc(n)+(fr?' (freelancer)':'')+'">'+esc((n||'?').charAt(0).toUpperCase())+'</span>'}
 function avs(list){list=arr(list);if(!list.length)return '<span class="hint">ninguém</span>';return '<span class="avs">'+list.slice(0,4).map(k=>av(k)).join('')+'</span>'+(list.length>4?'<span class="hint">+'+(list.length-4)+'</span>':'')}
 function nomes(list){list=arr(list);return list.length?list.map(nomeDe).join(', '):'—'}
+/* Trabalho da Durães com foto E vídeo: cada parte tem o seu prazo (prazoFoto/prazoVideo) e a sua entrega (fotoEm/videoEm).
+   "prazo" guarda sempre o próximo prazo que ainda falta: painel, agenda e robô continuam lendo só ele. */
+const PMID={foto:{n:'Foto',pl:'Fotos',em:'fotoEm',pz:'prazoFoto',ic:'i-cam',c:'f'},video:{n:'Vídeo',pl:'Vídeo',em:'videoEm',pz:'prazoVideo',ic:'i-video',c:'v'}};
+function ehDuo(t){return t.empresa==='duraes'&&midiaDe(t)==='ambos'}
+function faltaPartes(t){return ehDuo(t)&&t.etapa!=='entregue'?['foto','video'].filter(p=>!t[PMID[p].em]):[]}
+function prazoParte(t,p){return t[PMID[p].pz]||t.prazo||''}
+function prazoDuo(t){const v=['foto','video'].map(p=>[t[PMID[p].em],prazoParte(t,p)]).filter(x=>x[1]),f=v.filter(x=>!x[0]).map(x=>x[1]).sort();return f.length?f[0]:(v.map(x=>x[1]).sort().pop()||'')}
+/* " (fotos)" / " (vídeo)": de qual parte é o prazo em t.prazo; vazio quando vale para o trabalho todo */
+function parteTx(t){const f=faltaPartes(t),q=f.filter(p=>prazoParte(t,p)===t.prazo);return q.length===1?' ('+PMID[q[0]].pl.toLowerCase()+')':''}
+function chipPz(d0,etapa,nome){
+  const ab=etapa==='captado'||etapa==='edicao',d=diff(d0,hoje());
+  if(ab&&d<0)return '<span class="chip late">'+(nome?nome+': atrasado ':'Atrasado ')+(-d)+'d</span>';
+  if(ab&&d<=3)return '<span class="chip soon">'+(nome?nome+': ':'Entrega ')+(d===0&&nome?'hoje':'em '+d+'d')+'</span>';
+  return '<span class="chip ok">'+(nome?nome+' até ':'Entrega ')+(nome?d0.slice(8,10)+'/'+d0.slice(5,7):dCurta(d0))+'</span>'}
 function prazoChip(t){
-  if(!t.prazo||t.etapa==='entregue'||t.etapa==='agendar'||t.etapa==='agendado')return t.prazo&&t.etapa!=='entregue'?'<span class="chip ok">Entrega '+dCurta(t.prazo)+'</span>':'';
-  const d=diff(t.prazo,hoje());
-  if(d<0)return '<span class="chip late">Atrasado '+(-d)+'d</span>';
-  if(d<=3)return '<span class="chip soon">Entrega em '+d+'d</span>';
-  return '<span class="chip ok">Entrega '+dCurta(t.prazo)+'</span>';
-}
+  if(t.etapa==='entregue')return '';
+  const f=faltaPartes(t);
+  if(f.length===1){const pz=prazoParte(t,f[0]),nm='Falta '+PMID[f[0]].pl.toLowerCase();return pz?chipPz(pz,t.etapa,nm):'<span class="chip soon">'+nm+'</span>'}
+  if(f.length===2&&prazoParte(t,'foto')&&prazoParte(t,'video')&&prazoParte(t,'foto')!==prazoParte(t,'video'))
+    return '<span style="display:inline-flex;flex-wrap:wrap;gap:4px">'+f.map(p=>chipPz(prazoParte(t,p),t.etapa,PMID[p].pl)).join('')+'</span>';
+  return t.prazo?chipPz(t.prazo,t.etapa,''):''}
+/* faixa do topo. No trabalho com foto + vídeo já captado, cada metade é um botão que marca só aquela parte como entregue */
+function faixaMid(t){const m=midiaDe(t),duo=ehDuo(t),toca=duo&&S.canWrite&&(t.etapa==='captado'||t.etapa==='edicao');
+  return '<div class="mfx">'+(m==='ambos'?['foto','video']:[m]).map(p=>{const P=PMID[p],em=duo&&t.etapa!=='entregue'?t[P.em]:'',cl=(em?'ok':P.c)+(duo?' meio':''),
+    dt=em?String(em).slice(8,10)+'/'+String(em).slice(5,7):'',dentro=ico(em?'i-check':P.ic)+'<span>'+P.n+(em?'<small>'+dt+'</small>':'')+'</span>';
+    return toca?'<button type="button" class="'+cl+'" data-act="mparte" data-p="'+p+'" data-id="'+t.id+'" title="'+(em?P.pl+' entregue'+(p==='foto'?'s':'')+' em '+dt+'. Toque para desfazer':'Toque para marcar só '+(p==='foto'?'as fotos como entregues':'o vídeo como entregue'))+'">'+dentro+'</button>':'<span class="'+cl+'">'+dentro+'</span>'}).join('')+'</div>'}
+function formParte(T,p){const P=PMID[p],outra=p==='foto'?'video':'foto',em=T[P.em],fs=p==='foto',o=PMID[outra],pzO=prazoParte(T,outra);
+  if(!em&&T[o.em]){formEntregaD(T);return} /* era a última parte: segue para a entrega de sempre */
+  sheet.innerHTML='<form id="fPt" novalidate style="max-width:440px"><h2>'+(em?'Desfazer a entrega '+(fs?'das fotos':'do vídeo')+'?':(fs?'Fotos entregues?':'Vídeo entregue?'))+'</h2><p class="muted" style="margin:0;font-size:14px"><b style="color:var(--ink)">'+esc(T.titulo)+'</b> · '+
+    (em?(fs?'As fotos voltam':'O vídeo volta')+' a contar como pendente'+(fs?'s':'')+'.':'O trabalho continua na Produção até '+(fs?'o vídeo ser entregue':'as fotos serem entregues')+(pzO?' (prazo '+dCurta(pzO)+')':'')+'.')+'</p>'+
+    (em?'':'<div class="fld"><label for="ptD">Entregue em</label><input id="ptD" type="date" max="'+hoje()+'" value="'+hoje()+'"></div>')+
+    '<div class="err" id="ptErr"></div><div class="formacts"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn primary" type="submit">'+(em?'Desfazer':'Marcar como entregue'+(fs?'s':''))+'</button></div></form>';
+  sheet.hidden=false;const q=x=>sheet.querySelector(x);
+  q('#fPt').onsubmit=async e=>{e.preventDefault();const d=em?'':q('#ptD').value;if(!em&&!d){q('#ptErr').textContent='Escolha a data da entrega.';return}
+    const T1=S.tar.find(x=>x.id===T.id)||T,up={prazoFoto:prazoParte(T1,'foto'),prazoVideo:prazoParte(T1,'video'),[P.em]:d};up.prazo=prazoDuo(Object.assign({},T1,up));
+    try{await write(()=>store.update('tar',T.id,up))}catch(_){return}
+    closeSheet();toast(em?'Entrega '+(fs?'das fotos':'do vídeo')+' desfeita':(fs?'Fotos entregues ✓ · falta o vídeo':'Vídeo entregue ✓ · faltam as fotos'))};
+  q('button[type=submit]').focus()}
 function valOf(id){return S.valores.find(x=>x.id===id)||null}
 
 /* ---------- armazenamento ---------- */
@@ -1347,11 +1393,11 @@ function renderBoard(){
       (cs.length?cs.map(t=>card(t,i)).join(''):'<div class="empty" style="padding:14px 4px">'+(i===0?'Novos trabalhos entram aqui.':'Arraste um cartão para cá.')+'</div>')+'</div>';
   }).join('');
 }
-function card(t,i){
+function card(t,i){const dur=t.empresa==='duraes';
   const tipo=(TIPOS[t.tipo]||TIPOS.outro).nome,w=S.canWrite,v=fin()?valOf(t.id):null;
-  return '<div class="card '+(t.empresa||'')+'" data-open="'+t.id+'"'+(w?' draggable="true"':'')+'>'+
+  return '<div class="card '+(t.empresa||'')+(dur?' m'+midiaDe(t):'')+'" data-open="'+t.id+'"'+(w?' draggable="true"':'')+'>'+(dur?faixaMid(t):'')+
     '<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div class="t">'+esc(t.titulo)+'</div>'+chipEmp(t.empresa)+'</div>'+
-    '<div style="display:flex;gap:6px;flex-wrap:wrap">'+midChip(t)+albChip(t)+'</div><div class="meta">'+(t.loja&&lojaNome(t.loja)?'<span style="color:var(--ink);font-weight:700">'+esc(lojaNome(t.loja))+'</span>':'')+'<span>'+tipo+' · '+dCurta(t.data)+(t.hora?' '+esc(t.hora):'')+'</span>'+(t.local?'<span>'+esc(t.local)+'</span>':'')+'</div>'+
+    (dur&&t.album!=='com'?'':'<div style="display:flex;gap:6px;flex-wrap:wrap">'+(dur?'':midChip(t))+albChip(t)+'</div>')+'<div class="meta">'+(t.loja&&lojaNome(t.loja)?'<span style="color:var(--ink);font-weight:700">'+esc(lojaNome(t.loja))+'</span>':'')+'<span>'+tipo+' · '+dCurta(t.data)+(t.hora?' '+esc(t.hora):'')+'</span>'+(t.local?'<span>'+esc(t.local)+'</span>':'')+'</div>'+
     '<div class="foot"><span class="teamline" title="Captação: '+esc(nomes(t.captacao))+'">'+ico('i-cam')+avs(t.captacao)+'</span><span class="teamline" title="Edição: '+esc(nomes(t.edicao))+'">'+ico('i-edit')+avs(t.edicao)+'</span></div>'+
     '<div class="foot">'+(prazoChip(t)||'<span></span>')+(v&&v.valor?'<span class="money num">'+$(v.valor)+'</span>':'')+'</div>'+
     (w?'<div class="foot"><div class="mv">'+(i>0?'<button class="btn sm" data-act="back" data-id="'+t.id+'" aria-label="Voltar etapa">←</button>':'')+'</div><div class="mv">'+(i<ETAPAS.length-1?'<button class="btn sm" data-act="fwd" data-id="'+t.id+'">'+ETAPAS[i+1][1]+' →</button>':'')+'</div></div>':'')+'</div>';
@@ -1576,7 +1622,8 @@ function formTar(t,preset){
   '<div class="fld"><span class="l">Quem vai captar</span><div id="pkCap">'+pickHtml('pCap',sel.captacao)+'</div></div>'+
   '<div class="fld"><span class="l">Quem vai editar</span><div id="pkEd">'+pickHtml('pEd',sel.edicao)+'</div></div>'+
   '<div class="fld"><span class="l">Freelancer novo</span><div class="addfr"><input id="tFr" placeholder="Nome do freelancer"><button type="button" class="btn sm" id="tFrAdd">'+ico('i-plus')+'Adicionar</button></div><span class="hint">Ele entra na lista da Equipe e fica marcado na captação.</span></div>'+
-  '<div class="two"><div class="fld"><label for="tPrazo">Prazo de entrega</label><input id="tPrazo" type="date" value="'+esc(t.prazo)+'"><span class="hint">Calculado pelo tipo; pode mudar.</span></div>'+
+  '<div class="two" id="tPzD" hidden><div class="fld"><label for="tPzF">Prazo das fotos</label><input id="tPzF" type="date" value="'+esc(prazoParte(t,'foto'))+'">'+(t.fotoEm?'<span class="hint">Entregues em '+dCurta(t.fotoEm)+'</span>':'')+'</div><div class="fld"><label for="tPzV">Prazo do vídeo</label><input id="tPzV" type="date" value="'+esc(prazoParte(t,'video'))+'">'+(t.videoEm?'<span class="hint">Entregue em '+dCurta(t.videoEm)+'</span>':'')+'</div></div>'+
+  '<div class="two"><div class="fld" id="tPzU"><label for="tPrazo">Prazo de entrega</label><input id="tPrazo" type="date" value="'+esc(t.prazo)+'"><span class="hint">Calculado pelo tipo; pode mudar.</span></div>'+
   '<div class="fld"><label for="tEtapa">Etapa</label><select id="tEtapa">'+opts(ETAPAS.map(e=>[e[0],e[1]]),t.etapa)+'</select></div></div>'+
   (fin()?'<div class="two"><div class="fld"><label for="tValor">Valor do trabalho (R$)</label><input id="tValor" inputmode="decimal" placeholder="opcional" value="'+(v.valor?String(v.valor).replace('.',','):'')+'"></div>'+
     '<div class="fld"><label for="tCusto">Custo freelancer (R$)</label><input id="tCusto" inputmode="decimal" placeholder="opcional" value="'+(v.custo?String(v.custo).replace('.',','):'')+'"></div></div>':'')+
@@ -1594,16 +1641,18 @@ function formTar(t,preset){
     try{const id=await write(()=>store.add('freelas',{nome:n.slice(0,60),tel:'',funcao:''}));sel.captacao.push('f:'+id);
       if(!S.freelas.find(f=>f.id===id))S.freelas.push({id,nome:n});q('#tFr').value='';
       q('#pkCap').innerHTML=pickHtml('pCap',sel.captacao);q('#pkEd').innerHTML=pickHtml('pEd',sel.edicao);toast('Freelancer adicionado')}catch(_){}};
-  const autoPrazo=()=>{if(prazoManual)return;const d=q('#tData').value;if(d)q('#tPrazo').value=addDias(d,(TIPOS[q('#tTipo').value]||TIPOS.outro).dias)};
+  const autoPrazo=()=>{if(prazoManual)return;const d=q('#tData').value;if(d){const n=(TIPOS[q('#tTipo').value]||TIPOS.outro).dias;q('#tPrazo').value=q('#tPzV').value=addDias(d,n);q('#tPzF').value=addDias(d,Math.min(15,n))}};
+  const duoSel=()=>q('#tEmp').value==='duraes'&&midSel==='ambos',duoVis=()=>{const d=duoSel();q('#tPzD').hidden=!d;q('#tPzU').hidden=d};
   let midSel=midiaDe(t),midManual=!novo;
-  const pintaMid=()=>q('#tMid').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===midSel));
+  const pintaMid=()=>{q('#tMid').querySelectorAll('button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===midSel));duoVis()};
   let albSel=t.album==='com'?'com':'sem';
   q('#tAlb').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;albSel=b.dataset.v;q('#tAlb').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b))};
   const albVis=()=>{q('#tAlbF').hidden=q('#tEmp').value!=='duraes'};
   q('#tMid').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;midSel=b.dataset.v;midManual=true;pintaMid()};
   q('#tTipo').addEventListener('change',()=>{if(!midManual){midSel=(TIPOS[q('#tTipo').value]||{}).midia||'foto';pintaMid()}});
   q('#tTipo').onchange=()=>{const x=TIPOS[q('#tTipo').value];if(x.emp)q('#tEmp').value=x.emp;if(novo&&x.todos&&!sel.captacao.length){sel.captacao=TEAM.slice();q('#pkCap').innerHTML=pickHtml('pCap',sel.captacao)}autoPrazo()};
-  q('#tData').onchange=autoPrazo;q('#tPrazo').oninput=()=>{prazoManual=true};
+  q('#tData').onchange=autoPrazo;q('#tPrazo').oninput=q('#tPzF').oninput=q('#tPzV').oninput=()=>{prazoManual=true};
+  q('#tTipo').addEventListener('change',()=>setTimeout(duoVis,0));q('#tEmp').addEventListener('change',duoVis);duoVis();
   const lojaVis=()=>{q('#tLojaF').hidden=q('#tEmp').value!=='elite'};lojaVis();q('#tEmp').addEventListener('change',lojaVis);
   q('#tTit').addEventListener('change',()=>{if(q('#tLoja').value)return;const v=q('#tTit').value.trim().toLowerCase();const l=S.lojas.find(x=>v.includes((x.nome||'').toLowerCase()));if(l){q('#tLoja').value=l.id}});
   /* pré-wedding (casamento) / pré-ensaio de 15 anos (aniversário) */
@@ -1629,6 +1678,7 @@ function formTar(t,preset){
       midia:midSel,album:q('#tEmp').value==='duraes'?albSel:'',loja:q('#tEmp').value==='elite'?q('#tLoja').value:'',drive:t.drive||'',contato:q('#tContato').value.trim().slice(0,40),
       entregaStatus:t.entregaStatus||'',prontoEm:t.prontoEm||'',enviadoEm:t.enviadoEm||''};
     if(t.pre)doc.pre=t.pre;if(t.preDe)doc.preDe=t.preDe;
+    if(duoSel()){const T1=S.tar.find(x=>x.id===t.id)||t;Object.assign(doc,{prazo:'',prazoFoto:q('#tPzF').value,prazoVideo:q('#tPzV').value,fotoEm:T1.fotoEm||'',videoEm:T1.videoEm||''});doc.prazo=prazoDuo(doc)}
     if(doc.etapa==='entregue')doc.entregueEm=t.entregueEm||hoje();
     let tid=t.id;
     try{await write(async()=>{if(novo)tid=await store.add('tar',doc);else await store.set('tar',t.id,doc)})}catch(_){return}
@@ -1708,6 +1758,7 @@ document.addEventListener('click',async e=>{
   else if(act==='editL'&&L)formLanc(L);
   else if(act==='parte'&&L)formParcial(L);
   else if(act==='receber'&&T){closeSheet();formLanc(null,{tipo:'entrada',empresa:T.empresa,valor:(valOf(T.id)||{}).valor||'',descricao:T.titulo,categoria:T.empresa==='duraes'?'Contrato / serviço':'Mensalidade cliente'})}
+  else if(act==='mparte'&&T)formParte(T,a.dataset.p);
   else if((act==='fwd'||act==='back')&&T){const i=ETAPAS.findIndex(x=>x[0]===(T.etapa||'agendar'));moveTo(id,ETAPAS[Math.max(0,Math.min(ETAPAS.length-1,i+(act==='fwd'?1:-1)))][0])}
   else if(act==='delL'||act==='delT'||act==='delF'){
     if(!armed[id]){armed[id]=a.textContent;a.textContent='Confirmar?';setTimeout(()=>{if(armed[id]){a.textContent=armed[id];delete armed[id]}},3000);return}
@@ -2518,6 +2569,7 @@ async function agendarContrato(c){
   const campos={data:c.data,hora:(c.hora||'').match(/\d{1,2}[:h]\d{2}/)?(c.hora.match(/(\d{1,2})[:h](\d{2})/).slice(1).map(x=>x.padStart(2,'0')).join(':')):'',local:(c.local||'').slice(0,200),prazo:addDias(c.data,dias),midia:c.servico==='foto'?'foto':c.servico==='video'?'video':'ambos',album:(c.entregas||[]).some(x=>/[áa]lbum/i.test(x))?'com':'sem',contato:(c.tel||'').slice(0,40)};
   try{
     const T=c.tar&&S.tar.find(t=>t.id===c.tar);
+    if(campos.midia==='ambos'){campos.prazoFoto=addDias(c.data,c.prazoFotos||15);campos.prazoVideo=addDias(c.data,c.prazoVideo||30);campos.prazo=prazoDuo(Object.assign({},T||{},campos))}
     if(T){await write(()=>store.update('tar',T.id,campos));return 'Trabalho atualizado na Agenda'}
     const doc=Object.assign({titulo:tituloEvento(c).slice(0,120),tipo,empresa:'duraes',captacao:tipo==='casamento'?TEAM.slice():['Thiago'],edicao:[],etapa:'agendado',
       obs:('Contrato '+c.numero+(servTx?'\n'+servTx:'')).slice(0,1000),loja:'',drive:'',entregaStatus:'',prontoEm:'',enviadoEm:''},campos);
@@ -3322,7 +3374,7 @@ function renderDuraes(){
   const env=ts.filter(t=>t.etapa==='entregue'&&t.entregaStatus==='enviado'&&(t.enviadoEm||'')>=lim).sort((a,b)=>(b.enviadoEm||'').localeCompare(a.enviadoEm||''));
   const tp=t=>(TIPOS[t.tipo]||TIPOS.outro).nome;
   const ct=t=>t.contato?'<span>Contato: <span style="user-select:all">'+esc(t.contato)+'</span></span>':'';
-  const c=(t,extra,acts)=>'<div class="post"><div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div class="t" data-open="'+t.id+'" style="cursor:pointer">'+esc(t.titulo)+'</div><span class="ptype">'+tp(t)+'</span></div><div style="display:flex;gap:6px;flex-wrap:wrap">'+midChip(t)+albChip(t)+'</div><div class="meta"><span>Evento '+dCurta(t.data)+'</span>'+extra+ct(t)+'</div>'+(acts?'<div class="acts">'+acts+'</div>':'')+'</div>';
+  const c=(t,extra,acts)=>'<div class="post m'+midiaDe(t)+'">'+faixaMid(t)+'<div style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start"><div class="t" data-open="'+t.id+'" style="cursor:pointer">'+esc(t.titulo)+'</div><span class="ptype">'+tp(t)+'</span></div>'+(t.album==='com'?'<div style="display:flex;gap:6px;flex-wrap:wrap">'+albChip(t)+'</div>':'')+'<div class="meta"><span>Evento '+dCurta(t.data)+'</span>'+extra+ct(t)+'</div>'+(acts?'<div class="acts">'+acts+'</div>':'')+'</div>';
   const col=(tit,cor,arr_,html,vazio)=>'<div class="col"><h4><span class="st" style="background:'+cor+'"></span>'+tit+'<span class="n num">'+arr_.length+'</span></h4>'+(html||'<div class="empty" style="padding:14px 4px">'+vazio+'</div>')+'</div>';
   const w=S.canWrite;
   document.getElementById('lojaBody').innerHTML='<div class="pipe p5">'+
@@ -3332,8 +3384,8 @@ function renderDuraes(){
     col('No Drive · enviar ao cliente','#E2B24C',drv,drv.map(t=>{const d=t.prontoEm?diff(h,t.prontoEm.slice(0,10)):0;return c(t,'<span>Pronto '+(t.prontoEm?dCurta(t.prontoEm.slice(0,10)):'')+(d>=3?' · <b style="color:var(--warn)">esperando há '+d+' dias</b>':'')+'</span>',(t.drive?'<a class="btn sm" href="'+esc(t.drive)+'" target="_blank" rel="noopener">Abrir no Drive</a>':'')+(t.drive&&driveId(t.drive)?'<button class="btn sm" data-dact="linkcli" data-id="'+t.id+'">Copiar link p/ cliente</button>':'')+(w?'<button class="btn sm primary" data-dact="enviado" data-id="'+t.id+'">Enviei ao cliente</button>':''))}).join(''),'Nada esperando envio.')+
     col('Entregue ao cliente (60 dias)','#34D399',env,env.map(t=>c(t,'<span>Enviado '+(t.enviadoEm?dCurta(t.enviadoEm.slice(0,10)):'')+'</span>',(t.drive?'<a class="btn sm" href="'+esc(t.drive)+'" target="_blank" rel="noopener">Abrir no Drive</a>':'')+(w?'<button class="btn sm ghost" data-dact="desfazer" data-id="'+t.id+'">Desfazer</button>':''))).join(''),'Nenhuma entrega nos últimos 60 dias.')+'</div>';
 }
-function formEntregaD(T){
-  sheet.innerHTML='<form id="fEd" novalidate><h2>Material pronto no Drive</h2><p class="muted" style="margin:0;font-size:14px"><b style="color:var(--ink)">'+esc(T.titulo)+'</b> · '+(TIPOS[T.tipo]||TIPOS.outro).nome+'. Thiago e Vanessa recebem o aviso para enviar ao cliente.</p>'+
+function formEntregaD(T){const fp=faltaPartes(T),avP=fp.length===2?'Isto entrega <b>as fotos e o vídeo</b> de uma vez. Se só uma parte ficou pronta, cancele e toque nela na faixa do card.':fp.length===1&&T[PMID[fp[0]==='foto'?'video':'foto'].em]?(fp[0]==='foto'?'O vídeo já foi entregue. Confirme só se <b>as fotos</b> também estão prontas.':'As fotos já foram entregues. Confirme só se <b>o vídeo</b> também está pronto.'):'';
+  sheet.innerHTML='<form id="fEd" novalidate><h2>Material pronto no Drive</h2><p class="muted" style="margin:0;font-size:14px"><b style="color:var(--ink)">'+esc(T.titulo)+'</b> · '+(TIPOS[T.tipo]||TIPOS.outro).nome+'. Thiago e Vanessa recebem o aviso para enviar ao cliente.</p>'+(avP?'<div class="pushbox" style="font-size:14px"><span>'+avP+'</span></div>':'')+
   '<div class="fld"><label for="edDrive">Link da pasta no Drive</label><input id="edDrive" type="url" inputmode="url" placeholder="https://drive.google.com/..." value="'+esc(T.drive||'')+'"></div>'+
   '<div class="fld"><label for="edContato">Contato do cliente</label><input id="edContato" inputmode="tel" placeholder="WhatsApp" value="'+esc(T.contato||'')+'"></div>'+
   '<div class="err" id="edErr"></div><div class="formacts"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn primary" type="submit">Confirmar e avisar</button></div></form>';
@@ -4395,8 +4447,8 @@ function alertas(){
   const ts=S.tar.filter(t=>t.etapa!=='entregue'&&(S.adm||meu(t)));
   for(const t of ts){
     const ed=t.etapa==='captado'||t.etapa==='edicao';
-    if(ed&&t.prazo&&t.prazo<h)out.push({t,n:0,cor:'var(--neg)',tit:'Edição atrasada: '+t.titulo,sub:'Prazo era '+dCurta(t.prazo)+' · '+(-diff(t.prazo,h))+' dia(s) de atraso · edição: '+nomes(t.edicao)});
-    else if(ed&&t.prazo&&t.prazo<=em2)out.push({t,n:2,cor:'var(--warn)',tit:(t.prazo===h?'Entregar hoje: ':t.prazo===am?'Entregar amanhã: ':'Entregar em 2 dias: ')+t.titulo,sub:'Edição: '+nomes(t.edicao)});
+    if(ed&&t.prazo&&t.prazo<h)out.push({t,n:0,cor:'var(--neg)',tit:'Edição atrasada: '+t.titulo+parteTx(t),sub:'Prazo era '+dCurta(t.prazo)+' · '+(-diff(t.prazo,h))+' dia(s) de atraso · edição: '+nomes(t.edicao)});
+    else if(ed&&t.prazo&&t.prazo<=em2)out.push({t,n:2,cor:'var(--warn)',tit:(t.prazo===h?'Entregar hoje: ':t.prazo===am?'Entregar amanhã: ':'Entregar em 2 dias: ')+t.titulo+parteTx(t),sub:'Edição: '+nomes(t.edicao)});
     if(t.data===h&&!ed)out.push({t,n:1,cor:'var(--'+(t.empresa||'gold')+')',tit:'Hoje'+(t.hora?' às '+t.hora:'')+': '+t.titulo,sub:[(TIPOS[t.tipo]||TIPOS.outro).nome,t.local,'capta: '+nomes(t.captacao)].filter(Boolean).join(' · ')});
     else if(t.data===am&&!ed)out.push({t,n:3,cor:'var(--'+(t.empresa||'gold')+')',tit:'Amanhã'+(t.hora?' às '+t.hora:'')+': '+t.titulo,sub:[(TIPOS[t.tipo]||TIPOS.outro).nome,t.local,'capta: '+nomes(t.captacao)].filter(Boolean).join(' · ')});
   }
