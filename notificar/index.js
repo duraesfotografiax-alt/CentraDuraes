@@ -25,11 +25,13 @@ function addDias(s, n) { const d = new Date(s + 'T12:00:00Z'); d.setUTCDate(d.ge
 function dm(s) { const [, m, d] = s.split('-'); return `${d}/${m}`; }
 const arr = (v) => (Array.isArray(v) ? v : v ? [v] : []);
 const membroDe = (u) => (TEAM.includes(u.membro) ? u.membro : TEAM.find((p) => p.toLowerCase() === String(u.nome || '').trim().split(/\s+/)[0].toLowerCase()) || '');
-// Durães com foto + vídeo: diz de qual parte é o próximo prazo (" (fotos)" / " (vídeo)"); vazio quando vale para o trabalho todo
+// Durães com mais de uma entrega (fotos, trend, vídeo): diz de qual parte é o próximo prazo; vazio quando vale para o trabalho todo
 const parteTx = (t) => {
-  if (t.empresa !== 'duraes' || !(t.midia === 'ambos' || (!t.midia && t.tipo === 'casamento'))) return '';
-  const f = [['fotoEm', 'prazoFoto', ' (fotos)'], ['videoEm', 'prazoVideo', ' (vídeo)']].filter(([em, pz]) => !t[em] && (t[pz] || t.prazo) === t.prazo);
-  return f.length === 1 ? f[0][2] : '';
+  if (t.empresa !== 'duraes') return '';
+  const m = ['foto', 'video', 'ambos'].includes(t.midia) ? t.midia : t.tipo === 'casamento' ? 'ambos' : 'foto';
+  const ps = [m !== 'video' && ['fotoEm', 'prazoFoto', 'fotos'], t.trend === true && ['trendEm', 'prazoTrend', 'trend'], m !== 'foto' && ['videoEm', 'prazoVideo', 'vídeo']].filter(Boolean);
+  const f = ps.filter(([em, pz]) => !t[em] && (t[pz] || t.prazo) === t.prazo).map((x) => x[2]);
+  return ps.length > 1 && f.length && f.length < ps.length ? ` (${f.join(' e ')})` : '';
 };
 const ehAdm = (u) => u.papel === 'adm' || String(u.email || '').toLowerCase() === ADMIN_EMAIL;
 
