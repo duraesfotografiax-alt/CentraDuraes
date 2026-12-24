@@ -1,7 +1,7 @@
 /* Lente 3D da tela Hoje (visual novo). Uso: const L=CentralLente(elemento,{etapas:[...],aoGirar:k=>{}}); L.vai(k); L.mistura(elite,duraes); L.clique(); L.ativa(true|false).
-   Precisa de vendor/three.min.js (carregado aqui, só quando a lente aparece). Sem WebGL, fica um anel simples e os botões das etapas continuam funcionando. */
+   Precisa de vendor/three.min.js (carregado aqui, só quando a lente aparece). Sem WebGL (ou com 3D lento), usa a lente desenhada em 2D. */
 window.CentralLente=function(lz,op){
-  const ET=op.etapas,N=ET.length,PS=Math.PI*2/N,calmo=matchMedia('(prefers-reduced-motion:reduce)').matches,visor=lz.querySelector('.visor'),flash=lz.querySelector('.flash');
+  const ET=op.etapas,N=ET.length,PS=Math.PI*2/N,calmo=matchMedia('(prefers-reduced-motion:reduce)').matches&&!document.documentElement.classList.contains('anima'),visor=lz.querySelector('.visor'),flash=lz.querySelector('.flash');
   let et=0,giro=0,alvoG=0,iris=calmo?.93:.02,alvoI=.93,rx=0,ry=0,mis=[1,1],L3=null,ligada=false,naTela=true,rodando=false;
   const passo=k=>{let a=k*PS;while(a-alvoG>Math.PI)a-=Math.PI*2;while(a-alvoG<-Math.PI)a+=Math.PI*2;alvoG=a};
   const quadro=()=>{if(calmo&&L3){giro=alvoG;L3.pinta(0)}};
@@ -41,10 +41,38 @@ vec2 q=-n.xy*2.1+m*.4;c+=vec3(1.,.72,.25)*cx(q,vec2(-.62,.7),vec2(.12,.06))*.26;
       foco.rotation.z=giro;tX+=((ry*.2+Math.sin(t*.6)*.03)-tX)*.07;tY+=((rx*.3+Math.sin(t*.45)*.05)-tY)*.07;g.rotation.x=tX;g.rotation.y=tY;
       pas.forEach(([e,m],i)=>{e.rotation.z=i/NB*Math.PI*2+iris*1.1;m.position.y=iris;m.position.z=i*.004});
       const tt=mis[0]+mis[1]||1;fu.a.value+=((.35+mis[0]/tt*1.1)-fu.a.value)*.06;fu.b.value+=((.35+mis[1]/tt*1.1)-fu.b.value)*.06;fu.t.value=t;vu.m.value.set(tY*2,-tX*2);R.render(s,cam)}}}
-  const roda=ms=>{if(!ligada||!naTela||document.hidden){rodando=false;return}if(L3)L3.pinta(ms);requestAnimationFrame(roda)};
+  /* lente desenhada em 2D: para computador sem aceleração 3D (ou com 3D lento demais). Mesmos movimentos, bem mais leve. */
+  function monta2D(){
+    const cv=document.createElement('canvas'),c=cv.getContext('2d'),g0=document.createElement('canvas');lz.prepend(cv);let W=0,u=1,vI=0,mxA=1,mxB=1,tx=0,ty=0;
+    const anel=()=>{g0.width=g0.height=W;const q=g0.getContext('2d');q.translate(W/2,W/2);q.fillStyle='#4a4c55';for(let i=0;i<90;i++){q.save();q.rotate(i/90*Math.PI*2);q.fillRect(-u*.045,-u*2.17,u*.09,u*.1);q.restore()}
+      q.beginPath();q.arc(0,0,u*1.97,0,Math.PI*2);q.moveTo(u*1.4,0);q.arc(0,0,u*1.4,0,Math.PI*2,true);q.fillStyle='#0d0e11';q.fill();
+      for(let i=0;i<150;i++){q.save();q.rotate(i/150*Math.PI*2);q.fillStyle=i%30===0?'#fff':i%5?'#4e515a':'#a6a9b3';q.fillRect(-u*.004,-u*1.93,u*.009,i%5?u*.05:u*.09);q.restore()}
+      q.font='600 '+u*.33+'px "Barlow Condensed","Arial Narrow",sans-serif';q.textAlign='center';q.textBaseline='middle';q.fillStyle='#f2f2f4';
+      ET.forEach((t,k)=>{const L=[...t.toUpperCase()],l=L.map(h=>q.measureText(h).width+u*.027),tot=l.reduce((a,b)=>a+b,0),rr=u*1.64;let a=k*PS-tot/2/rr;L.forEach((h,i)=>{a+=l[i]/2/rr;q.save();q.rotate(a);q.fillText(h,0,-rr);q.restore();a+=l[i]/2/rr})})};
+    const tam=()=>{const w=Math.round(lz.clientWidth*1.14*Math.min(devicePixelRatio||1,1.5));if(w<2||w===W)return;W=w;u=W/5.26;cv.width=cv.height=W;anel()};tam();
+    if(document.fonts)document.fonts.load('600 80px "Barlow Condensed"').then(()=>{if(W)anel();quadro()}).catch(()=>{});new ResizeObserver(()=>{tam();quadro()}).observe(lz);
+    const aro=(r1,r2,cores,gir)=>{let f=cores[0];if(c.createConicGradient){f=c.createConicGradient(gir,0,0);cores.forEach((x,i)=>f.addColorStop(i/(cores.length-1),x))}c.beginPath();c.arc(0,0,u*r1,0,Math.PI*2);c.moveTo(u*r2,0);c.arc(0,0,u*r2,0,Math.PI*2,true);c.fillStyle=f;c.fill()},
+      luz=(x,y,r,cor)=>{const f=c.createRadialGradient(x*u,y*u,0,x*u,y*u,r*u);f.addColorStop(0,cor);f.addColorStop(1,cor.replace(/[\d.]+\)$/,'0)'));c.fillStyle=f;c.fillRect(-u*2,-u*2,u*4,u*4)};
+    return{pinta(ms){if(!W)return;const t=ms/1000;if(calmo)iris=.93;else{giro+=(alvoG-giro)*.13;vI=(vI+(alvoI-iris)*.16)*.62;iris=Math.max(0,iris+vI)}
+      const tt=mis[0]+mis[1]||1;mxA+=((.35+mis[0]/tt*1.1)-mxA)*.06;mxB+=((.35+mis[1]/tt*1.1)-mxB)*.06;tx+=(rx*.05+Math.sin(t*.45)*.02-tx)*.08;ty+=(ry*.05+Math.sin(t*.6)*.015-ty)*.08;
+      c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,W,W);c.translate(W/2+tx*u,W/2+ty*u);
+      c.save();c.rotate(-giro);c.drawImage(g0,-W/2,-W/2);c.restore();
+      const br=t*.12;aro(2.1,1.97,['#d9dbe4','#ffb27a','#3a3b42','#caa24a','#33343a','#7fb0ff','#d9dbe4'],-Math.PI/2+Math.sin(br)*.25);aro(1.41,1.34,['#fff3cf','#d79d33','#8a5f16','#ffe6a0','#a8751f','#fff3cf'],-Math.PI/2-Math.sin(br)*.3);
+      const f=c.createRadialGradient(0,0,u*.95,0,0,u*1.34);f.addColorStop(0,'#0c0d10');f.addColorStop(1,'#33353f');c.beginPath();c.arc(0,0,u*1.34,0,7);c.fillStyle=f;c.fill();
+      c.save();c.beginPath();c.arc(0,0,u,0,7);c.clip();c.fillStyle='#050609';c.fillRect(-u,-u,u*2,u*2);luz(-.62-tx*2,-.28+Math.sin(t*.5)*.08,1.15,'rgba(30,95,255,'+Math.min(.85,mxA*.62)+')');luz(.62-tx*2,.34+Math.cos(t*.4)*.08,1.1,'rgba(255,90,20,'+Math.min(.85,mxB*.55)+')');
+      for(let i=0;i<9;i++){c.save();c.rotate(i/9*Math.PI*2-iris*1.1);c.beginPath();c.rect(-u*1.1,u*iris,u*2.2,u*1.2);const m=c.createLinearGradient(-u,0,u,0),b=30+Math.round(14*Math.cos(i*1.4));m.addColorStop(0,'rgb('+(b+22)+','+(b+24)+','+(b+34)+')');m.addColorStop(1,'rgb('+(b-12)+','+(b-11)+','+(b-6)+')');c.fillStyle=m;c.fill();c.strokeStyle='#0007';c.lineWidth=u*.008;c.stroke();c.restore()}c.restore();
+      aro(1.015,.985,['#9cc4ff','#3d86ff','#cfe2ff','#3d86ff','#9cc4ff'],br);
+      c.save();c.beginPath();c.arc(0,0,u*1.34,0,7);c.clip();c.globalCompositeOperation='lighter';luz(-1.02-tx*5,-.1-ty*4,.42,'rgba(70,140,255,.5)');luz(1-tx*5,.3-ty*4,.4,'rgba(255,120,50,.45)');luz(-.5-tx*7,-.9-ty*6,.4,'rgba(190,210,255,.3)');c.restore();
+      c.beginPath();c.moveTo(-u*.09,-u*2.12);c.lineTo(u*.09,-u*2.12);c.lineTo(0,-u*1.97);c.fillStyle='#fff';c.fill()}}}
+  /* troca o 3D pelo 2D quando não há WebGL, quando a placa cai ou quando o computador não dá conta */
+  const usa2D=()=>{lz.querySelectorAll('canvas').forEach(x=>x.remove());lz.classList.remove('sem');try{L3=monta2D()}catch(e){L3=null;lz.classList.add('sem')}medir=false;liga()};
+  let medir=true,nq=0,soma=0,ant=0;
+  const roda=ms=>{if(!ligada||!naTela||document.hidden){rodando=false;ant=0;return}
+    if(medir&&L3){if(ant){nq++;if(nq>15)soma+=Math.min(400,ms-ant);if(nq===45){if(soma/30>75)usa2D();medir=false}}ant=ms}
+    if(L3)L3.pinta(ms);requestAnimationFrame(roda)};
   const liga=()=>{if(calmo){quadro();return}if(!rodando&&ligada&&naTela&&!document.hidden){rodando=true;requestAnimationFrame(roda)}};
-  const inicia=()=>{try{L3=monta(window.THREE)}catch(e){lz.classList.add('sem')}liga()};
-  if(window.THREE)inicia();else{const s=document.createElement('script');s.src='vendor/three.min.js';s.onload=inicia;s.onerror=()=>lz.classList.add('sem');document.head.appendChild(s)}
+  const inicia=()=>{try{L3=monta(window.THREE)}catch(e){usa2D();return}const c=lz.querySelector('canvas');if(c)c.addEventListener('webglcontextlost',e=>{e.preventDefault();usa2D()});liga()};
+  if(window.THREE)inicia();else{const s=document.createElement('script');s.src='vendor/three.min.js';s.onload=inicia;s.onerror=usa2D;document.head.appendChild(s)}
   new IntersectionObserver(l=>{naTela=l[0].isIntersecting;liga()}).observe(lz);document.addEventListener('visibilitychange',liga);
   /* arrastar o anel troca a etapa; um toque simples avança uma */
   let ar=null;const ang=e=>{const r=lz.getBoundingClientRect();return Math.atan2(e.clientY-r.top-r.height/2,e.clientX-r.left-r.width/2)};

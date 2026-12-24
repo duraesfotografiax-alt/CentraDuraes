@@ -90,4 +90,4 @@ html.v2{--bg:#0a0a0c;--panel:#141519;--panel2:#1c1d22;--hover:#2b2d34;--line:#2a
 .set7{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:5px}.set7>*{height:42px;border:0;padding:0;border-radius:10px;display:grid;place-items:center;font:600 15px/1 var(--display);color:var(--muted);background:none}.set7 .vaz{border:1px dashed var(--line2)}.set7 .tem{background:var(--p);color:#150f03}.set7 span{height:auto}
 @media (max-width:1120px){.hj{grid-template-columns:repeat(2,minmax(0,1fr))}.hjl{grid-column:1/-1;order:-1}.hjb{grid-template-columns:minmax(0,1fr)}.hjf{max-height:none}}
 @media (max-width:760px){.hj{grid-template-columns:minmax(0,1fr)}#lz{width:min(100%,390px)}.hcl{grid-template-columns:minmax(0,1fr)}}
-@media (prefers-reduced-motion:reduce){.v2 *,.v2 *::before,.v2 *::after{animation:none!important;transition:none!important}}
+@media (prefers-reduced-motion:reduce){.v2:not(.anima) *,.v2:not(.anima) *::before,.v2:not(.anima) *::after{animation:none!important;transition:none!important}}
