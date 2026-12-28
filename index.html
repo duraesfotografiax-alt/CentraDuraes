@@ -559,6 +559,11 @@ table.ctb td{border-bottom:1px solid #eee;padding:4px 6px}
 .rdoc .sig .ln{flex:1;max-width:340px;border-top:1px solid #1a1a1a;padding-top:6px;text-align:center;font-size:13px}
 .rdoc .foot{font-size:11px;color:#777;border-top:1px solid #eee;padding:10px 36px;display:flex;justify-content:space-between;gap:10px}
 @media print{body *{visibility:hidden}#printArea,#printArea *{visibility:visible}#printArea{position:absolute;left:0;top:0}}
+/* escolher o trabalho (envio e álbum): lista agrupada com busca */
+.trb{display:flex;align-items:center;gap:10px;width:100%;text-align:left;background:var(--bg);border:1px solid var(--line2);border-radius:13px;padding:11px 14px;min-height:48px}.trb>span{flex:1;min-width:0}.trb b,.tro b{display:block;font-weight:600;overflow-wrap:anywhere}.trb small,.tro small{color:var(--muted);font-size:14px}.trb svg.i{color:var(--muted)}
+.trp{border:1px solid var(--line2);border-radius:15px;background:var(--bg);padding:10px;display:grid;gap:8px}.trl{max-height:330px;overflow-y:auto;scrollbar-width:thin;scrollbar-color:var(--line2) transparent;display:flex;flex-direction:column;gap:4px}.trl>*{flex:none}@media (max-width:560px){.tro{grid-template-columns:minmax(0,1fr)!important;gap:6px!important}.tro>span:last-child{justify-content:flex-start!important}}
+.trg{display:flex;justify-content:space-between;gap:8px;font-weight:600;color:var(--ink);padding:10px 6px 2px}.trg i{font-style:normal;color:var(--muted);font-weight:500}.trg:first-child{padding-top:2px}
+.tro{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center;text-align:left;border:0;border-radius:11px;background:var(--panel2);padding:9px 12px;min-height:48px}.tro:hover,.tro:focus-visible{background:var(--hover)}.tro[aria-pressed=true]{outline:2px solid var(--ink);outline-offset:-2px}
 /* fotos x vídeo */
 .mid{display:inline-flex;align-items:center;gap:4px;font-size:11.5px;font-weight:800;padding:2px 8px 2px 6px;border-radius:999px;white-space:nowrap}
 .mid svg.i{width:13px;height:13px;stroke-width:2.2}
@@ -2919,14 +2924,36 @@ function formVivo(e){let raiz=e.raiz||null;
 document.addEventListener('input',e=>{if(e.target&&e.target.id==='envBusca')renderEnvios()});
 function msgEnvio(e){if(e.tipo==='carros')return 'Olá! Aqui é da Elite Marketing Digital. Neste link ficam as fotos e vídeos dos carros da '+(lojaNome(e.loja)||'loja')+', separados por mês e em qualidade original. É só buscar pelo modelo, marca ou ano (ex.: Sandero 2019) e baixar:\n'+linkEnvio(e)+'\n\nO link é sempre o mesmo: os carros novos vão aparecendo nele.';const arqs=e.arquivos||[],nv=arqs.filter(a=>/^video\//.test(a.mime||'')).length;
   return 'Olá! '+(e.empresa==='elite'?'Aqui é da Elite Marketing Digital. ':'Aqui é da Durães Fotografia. ')+'Seguem '+(nv?(nv===1?'o seu vídeo':'os seus vídeos'):'os seus arquivos')+' de "'+e.titulo+'" em alta qualidade. É só abrir o link para '+(e.soVer?'assistir':'assistir e baixar')+':\n'+linkEnvio(e)}
+/* ---- escolher o trabalho: o que está para enviar vem primeiro; o que ainda não aconteceu só aparece na busca ou no botão ---- */
+function trabGrupo(t){const h=hoje();if(t.etapa==='entregue')return t.empresa==='duraes'&&t.entregaStatus!=='enviado'?0:4;if(t.etapa==='edicao')return 1;if(t.etapa==='captado')return 2;return t.data&&t.data<=h?3:5}
+const TRAB_G=['Prontos para enviar','Em edição','Captados','Já aconteceram','Já entregues','Ainda não aconteceram'];
+function trabData(d){if(!d)return 'sem data';return dCurta(d)+(d.slice(0,4)!==hoje().slice(0,4)?'/'+d.slice(0,4):'')}
+function trabHtml(id,val,rot){return '<div class="fld"><span class="l">'+(rot||'Trabalho (opcional)')+'</span><input type="hidden" id="'+id+'" value="'+esc(val||'')+'"><button type="button" class="trb" id="'+id+'B" aria-expanded="false"></button><div class="trp" id="'+id+'P" hidden><input id="'+id+'Q" type="search" placeholder="Buscar pelo nome ou pela data (21/11)" autocomplete="off" aria-label="Buscar trabalho"><div class="trl" id="'+id+'L"></div></div></div>'}
+/* emp(): 'duraes' ou 'elite' para mostrar só a empresa escolhida. Devolve a função que redesenha */
+function trabLiga(id,emp){const $=x=>document.getElementById(id+x),val=$('');let fut=false,todos=false;
+  const topo=()=>{const T=S.tar.find(t=>t.id===val.value);$('B').innerHTML=T?'<span><b>'+esc(T.titulo)+'</b><small>'+trabData(T.data)+'</small></span>'+ico('i-edit'):'<span style="color:var(--muted)">Escolher o trabalho</span><span style="flex:none;color:var(--muted)" aria-hidden="true">▾</span>'},
+    abre=v=>{$('P').hidden=!v;$('B').setAttribute('aria-expanded',v);if(v){$('Q').value='';fut=todos=false;pinta();if(innerWidth>900)$('Q').focus()}},
+    pinta=()=>{const q=nrmC($('Q').value.trim()),e=emp(),g=[[],[],[],[],[],[]];
+      for(const t of S.tar)if((!e||t.empresa===e)&&(!q||q.split(/\s+/).every(p=>nrmC((t.titulo||'')+' '+trabData(t.data)+' '+(t.data?t.data.split('-').reverse().join('/'):'')).includes(p))))g[trabGrupo(t)].push(t);
+      g.forEach((l,i)=>l.sort((a,b)=>i===5?(a.data||'z').localeCompare(b.data||'z'):(b.data||'').localeCompare(a.data||'')));
+      const nF=g[5].length;let h=val.value?'<button type="button" class="tro" data-trab=""><span style="color:var(--muted)">Tirar o trabalho escolhido</span></button>':'';
+      g.forEach((l,i)=>{if(!l.length||(i===5&&!fut&&!q))return;const lim=i===4&&!todos&&!q?8:200;
+        h+='<div class="trg"><span>'+TRAB_G[i]+'</span><i>'+l.length+'</i></div>'+l.slice(0,lim).map(t=>'<button type="button" class="tro" data-trab="'+t.id+'" aria-pressed="'+(t.id===val.value)+'"><span><b>'+esc(t.titulo)+'</b><small>'+trabData(t.data)+'</small></span>'+'<span style="display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end">'+midChip(t)+'</span></button>').join('')+(l.length>lim?'<button type="button" class="btn sm ghost" data-trabt>Mostrar os outros '+(l.length-lim)+'</button>':'')});
+      if(nF&&!fut&&!q)h+='<button type="button" class="btn sm ghost" data-trabf style="margin-top:6px">Mostrar '+nF+' que ainda não acontece'+(nF>1?'ram':'u')+'</button>';
+      $('L').innerHTML=h||'<p class="hint" style="padding:12px;margin:0">'+(q?'Nenhum trabalho com esse nome ou data.':'Nenhum trabalho desta empresa.')+'</p>'};
+  $('B').onclick=()=>abre($('P').hidden);$('Q').oninput=pinta;
+  $('Q').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const b=$('L').querySelector('[data-trab]:not([data-trab=""])');if(b&&$('Q').value.trim())b.click()}else if(e.key==='Escape'){e.preventDefault();e.stopPropagation();abre(false);$('B').focus()}};
+  $('L').onclick=e=>{if(e.target.closest('[data-trabf]')){fut=true;pinta();return}if(e.target.closest('[data-trabt]')){todos=true;pinta();return}
+    const b=e.target.closest('[data-trab]');if(!b)return;val.value=b.dataset.trab;topo();abre(false);$('B').focus();val.dispatchEvent(new Event('change'))};
+  topo();return ()=>{if(!$('P').hidden)pinta()}}
 function formEnvio(){
-  const L=lojasOrd(),ts=S.tar.slice().filter(t=>t.etapa!=='agendar').sort((a,b)=>(b.data||'').localeCompare(a.data||'')).slice(0,60);
+  const L=lojasOrd();
   let arquivosDrive=null,pastaDrive=null,gruposDrive=[];
   sheet.innerHTML='<form id="fEnv" novalidate style="max-width:640px"><h2>Novo envio para o cliente</h2>'+
     '<div class="seg" id="envEmp"><button type="button" data-v="duraes" aria-pressed="true">Durães Fotografia</button><button type="button" data-v="elite" aria-pressed="false">Elite Marketing</button></div>'+
     '<div class="fld"><label for="envTit">Título (o cliente vê)</label><input id="envTit" placeholder="Ex.: Casamento Ana & Pedro · vídeos"></div>'+
-    '<div class="two"><div class="fld" id="envLojaW" hidden><label for="envLoja">Loja (opcional)</label><select id="envLoja">'+opts([['','—']].concat(L.map(l=>[l.id,l.nome])),'')+'</select></div>'+
-    '<div class="fld"><label for="envTar">Trabalho (opcional)</label><select id="envTar">'+opts([['','—']].concat(ts.map(t=>[t.id,t.titulo+(t.data?' · '+dCurta(t.data):'')])),'')+'</select></div></div>'+
+    '<div class="fld" id="envLojaW" hidden><label for="envLoja">Loja (opcional)</label><select id="envLoja">'+opts([['','—']].concat(L.map(l=>[l.id,l.nome])),'')+'</select></div>'+
+    trabHtml('envTar','')+
     '<div class="fld"><label for="envMsg">Recado na página (opcional)</label><textarea id="envMsg" rows="2" placeholder="Ex.: Foi um prazer registrar esse dia! Qualquer coisa, chama a gente."></textarea></div>'+
     '<label class="tgl"><input type="checkbox" id="envVivo"><span><b>Link fixo (acompanha a pasta)</b><small>Escolha no Drive a pasta do cliente. O link mostra sempre o mês mais recente e atualiza sozinho quando vocês colocam arquivos novos.</small></span></label>'+
     '<label class="tgl"><input type="checkbox" id="envSoVer"><span><b>Só visualizar</b><small>O cliente assiste e vê as fotos, sem os botões de baixar. Dá para liberar o download depois.</small></span></label>'+
@@ -2936,7 +2963,8 @@ function formEnvio(){
     '<div class="err" id="envErr"></div><div class="formacts"><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn primary" type="submit">Criar link</button></div></form>';
   sheet.hidden=false;const q=x=>sheet.querySelector(x),err=m=>{q('#envErr').textContent=m};
   let emp='duraes',locais=null;
-  q('#envEmp').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;emp=b.dataset.v;q('#envEmp').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));q('#envLojaW').hidden=emp!=='elite'};
+  q('#envEmp').onclick=e=>{const b=e.target.closest('[data-v]');if(!b)return;emp=b.dataset.v;q('#envEmp').querySelectorAll('button').forEach(x=>x.setAttribute('aria-pressed',x===b));q('#envLojaW').hidden=emp!=='elite';trabRe()};
+  const trabRe=trabLiga('envTar',()=>emp);
   q('#envTar').onchange=()=>{const T=S.tar.find(t=>t.id===q('#envTar').value);if(!T)return;if(!q('#envTit').value.trim())q('#envTit').value=T.titulo;
     const e2=T.empresa==='elite'?'elite':'duraes';q('#envEmp').querySelector('[data-v="'+e2+'"]').click();if(T.loja)q('#envLoja').value=T.loja};
   const resumo=()=>{const n=locais?locais.length:arquivosDrive?arquivosDrive.length:0,tot=locais?locais.reduce((s,f)=>s+f.size,0):arquivosDrive?arquivosDrive.reduce((s,f)=>s+(Number(f.size)||0),0):0;
@@ -3379,10 +3407,9 @@ function formAlbum(a){const novo=!a;
   a=a||{titulo:'',tar:'',pasta:null,limite:15,prazo:'',msg:'',extraValor:10};
   /* Pix e WhatsApp do comprovante: já vêm preenchidos (dá para mudar em cada álbum) */
   if(!a.pix)a=Object.assign({},a,{pix:emissor('duraes').pix||'19991024126'});if(!a.pixNome)a=Object.assign({},a,{pixNome:'Vanessa · Santander'});if(!a.zap)a=Object.assign({},a,{zap:'5519992460216'});
-  const ts=S.tar.filter(t=>t.empresa==='duraes').sort((x,y)=>(y.data||'').localeCompare(x.data||''));
   let pasta=a.pasta;
   sheet.innerHTML='<form id="fAl" novalidate><h2>'+(novo?'Novo álbum':'Editar álbum')+'</h2>'+
-  '<div class="fld"><label for="alTar">Trabalho</label><select id="alTar">'+opts([['','— escolha —']].concat(ts.map(t=>[t.id,t.titulo+(t.data?' · '+dCurta(t.data):'')])),a.tar||'')+'</select></div>'+
+  trabHtml('alTar',a.tar,'Trabalho')+
   '<div class="fld"><label for="alTit">Nome que o cliente vê</label><input id="alTit" value="'+esc(a.titulo)+'" placeholder="Ex.: Casamento Julia & Pedro"></div>'+
   '<div class="fld"><span class="l">Pasta das fotos no Drive</span><div id="alPasta" class="hint" style="font-size:14px;color:var(--ink)">'+(pasta?esc(pasta.nome):'Nenhuma pasta escolhida')+'</div><div class="drvbtns"><button type="button" class="btn sm" id="alEsc">'+ico('i-folder')+(pasta?'Trocar pasta':'Escolher pasta no Drive')+'</button>'+(novo?'':'<button type="button" class="btn sm ghost" id="alAtu">Atualizar lista de fotos</button>')+'</div><span class="hint">Use a pasta que você mandou ao cliente. Subpastas (ex.: Cerimônia, Festa) viram filtros na galeria.</span></div>'+
   '<div class="two"><div class="fld"><label for="alLim">Limite de fotos</label><input id="alLim" type="number" min="0" inputmode="numeric" value="'+(a.limite||'')+'" placeholder="0 = sem limite"></div>'+
@@ -3394,6 +3421,7 @@ function formAlbum(a){const novo=!a;
   '<div class="fld"><label for="alMsg">Mensagem para o cliente</label><textarea id="alMsg" rows="2" placeholder="Ex.: Escolham as 80 fotos favoritas para o álbum de vocês ♥">'+esc(a.msg||'')+'</textarea></div>'+
   '<div class="err" id="alErr"></div><div class="formacts"><div class="left">'+(novo?'':'<button type="button" class="btn sm ghost danger" data-alb="apagar" data-id="'+a.id+'">Apagar</button>'+(a.status!=='aberto'?'<button type="button" class="btn sm ghost" data-alb="reabrir" data-id="'+a.id+'">Reabrir para o cliente</button>':''))+'</div><button type="button" class="btn ghost" data-close>Cancelar</button><button class="btn primary" type="submit">'+(novo?'Criar e gerar link':'Salvar')+'</button></div></form>';
   sheet.hidden=false;const q=x=>sheet.querySelector(x);
+  trabLiga('alTar',()=>'duraes');
   q('#alTar').onchange=()=>{const T=S.tar.find(t=>t.id===q('#alTar').value);if(T&&!q('#alTit').value.trim())q('#alTit').value=T.titulo};
   q('#alEsc').onclick=async()=>{try{await token()}catch(er){q('#alErr').textContent=er.message;return}
     const T=S.tar.find(t=>t.id===q('#alTar').value);const ini=(T&&driveId(T.drive))||((S.driveCfg||{}).duraes||{}).id||null;
