@@ -19,7 +19,7 @@ concurrency:
   cancel-in-progress: false
 
 permissions:
-  contents: read
+  contents: write
   actions: write   # só para o robô chamar a próxima rodada dele mesmo
 
 jobs:
