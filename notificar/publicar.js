@@ -8,6 +8,8 @@
 const VERSAO = process.env.META_API_VERSION || 'v22.0';
 const G = `https://graph.facebook.com/${VERSAO}`;
 const GV = `https://graph-video.facebook.com/${VERSAO}`;
+const hospedar = require('./hospedar');
+const ESPERA_IG = 30e3; // pausa antes de repetir com o Instagram
 const espera = (ms) => new Promise((r) => setTimeout(r, ms));
 
 function erroMeta(j, status) {
@@ -101,10 +103,10 @@ async function transcodificar(a, seguro, tipo) {
         ? ['-y', '-i', ent, '-map', '0:v:0', '-map', '0:a:0']
         : ['-y', '-i', ent, '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100', '-map', '0:v:0', '-map', '1:a:0', '-shortest'];
       args.push('-map_metadata', '-1', '-map_chapters', '-1', '-sn', '-dn', '-af', 'aresample=async=1', '-vf', vf, '-r', '30', '-fps_mode', 'cfr', '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.0', '-preset', 'veryfast', '-crf', '26', '-maxrate', '3500k', '-bufsize', '7M', '-g', '60', '-bf', '2', '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-ar', '44100', '-movflags', '+faststart', sai);
+        '-c:a', 'aac', '-b:a', '128k', '-ac', '2', '-ar', '44100', '-bf', '0', '-use_editlist', '0', '-movflags', '+faststart', sai);
     } else if (!seguro) {
       args = ['-y', '-i', ent, '-map', '0:v:0', '-map', '0:a:0?', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '24', '-maxrate', '8M', '-bufsize', '16M', '-pix_fmt', 'yuv420p',
-        '-vf', "scale='min(1080,iw)':-2", '-r', '30', '-profile:v', 'high', '-level', '4.1', '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-movflags', '+faststart', sai];
+        '-vf', "scale='min(1080,iw)':-2", '-r', '30', '-profile:v', 'high', '-level', '4.1', '-c:a', 'aac', '-b:a', '128k', '-ar', '44100', '-bf', '0', '-use_editlist', '0', '-movflags', '+faststart', sai];
     } else {
       const inf = await infoVideo(a.buf).catch(() => ({ audio: true }));
       const vert = tipo === 'reels' || tipo === 'stories';
@@ -115,7 +117,7 @@ async function transcodificar(a, seguro, tipo) {
         : ['-y', '-i', ent, '-f', 'lavfi', '-i', 'anullsrc=channel_layout=stereo:sample_rate=44100', '-map', '0:v:0', '-map', '1:a:0', '-shortest'];
       if (minima) args.push('-map_metadata', '-1', '-map_chapters', '-1', '-sn', '-dn', '-af', 'aresample=async=1');
       args.push('-vf', vf, '-r', '30', '-fps_mode', 'cfr', '-c:v', 'libx264', '-profile:v', 'main', '-level', minima ? '3.1' : '4.0', '-preset', 'veryfast', '-crf', minima ? '27' : '25', '-maxrate', minima ? '3M' : '6M', '-bufsize', minima ? '6M' : '12M', '-g', '60', '-bf', minima ? '0' : '2', '-pix_fmt', 'yuv420p',
-        '-c:a', 'aac', '-b:a', minima ? '96k' : '128k', '-ac', '2', '-ar', '44100', '-movflags', '+faststart', sai);
+        '-c:a', 'aac', '-b:a', minima ? '96k' : '128k', '-ac', '2', '-ar', '44100', '-bf', '0', '-use_editlist', '0', '-movflags', '+faststart', sai);
     }
     await new Promise((ok, no) => {
       const pr = spawn(bin, args, { stdio: 'ignore' });
@@ -239,6 +241,25 @@ async function igVideoPorUrl(pag, tipoMidia, a, extra) {
     try { await fetch(`${G}/${v.id}?access_token=${encodeURIComponent(pag.token)}`, { method: 'DELETE' }); } catch (_) {}
   }
 }
+// Entrega o vídeo por um endereço público fora do Facebook. Cada tentativa usa um item e um endereço novos (item recusado não se recupera).
+async function igVideoPublico(pag, tipoMidia, a, extra) {
+  let ult;
+  for (let i = 0; i < 2; i++) {
+    if (i) await espera(ESPERA_IG);
+    let h = null;
+    try {
+      h = await hospedar.subir(a.buf, a.mime || 'video/mp4');
+      const c = await gpost(`${pag.ig}/media`, Object.assign({ media_type: tipoMidia, video_url: h.url }, extra), pag.token);
+      await esperarPronto(c.id, pag.token, 6);
+      console.log('Postagens: o Instagram aceitou o vídeo pelo endereço público');
+      return c.id;
+    } catch (e) {
+      ult = e; console.log(`Postagens: endereço público, tentativa ${i + 1}: ${String(e.message).slice(0, 200)}`);
+      if (!h) break; // nem subiu: repetir não ajuda
+    } finally { if (h) await h.apagar(); }
+  }
+  throw ult;
+}
 // Diagnóstico quando o Instagram recusa por todos os caminhos: confere token, permissões, limite e conta
 async function diagnosticoIG(pag) {
   const o = [];
@@ -268,7 +289,11 @@ async function igVideo(pag, tipoMidia, a, extra) {
   } catch (e) {
     if (!criou) throw e; // recusou já ao criar o item (colaborador, música...): não adianta tentar pelo Facebook
     erroDireto = e.message;
-    console.log('Postagens: envio direto ao Instagram falhou (' + erroDireto.slice(0, 160) + '), tentando pelo Facebook (plano B)');
+    console.log('Postagens: envio direto ao Instagram falhou (' + erroDireto.slice(0, 160) + '), tentando por endereço público');
+  }
+  if (hospedar.disponivel()) {
+    try { return await igVideoPublico(pag, tipoMidia, a, extra); }
+    catch (e) { erroDireto += ' | Endereço público: ' + e.message; }
   }
   try { return await igVideoPorUrl(pag, tipoMidia, a, extra); }
   catch (e2) { let dg = ''; try { dg = await diagnosticoIG(pag); } catch (_) {} throw new Error(erroDireto + ' | Plano B (via Facebook): ' + e2.message + (dg ? ' | DIAGNÓSTICO: ' + dg : '')); }
@@ -595,4 +620,4 @@ async function buscarAudio(pag, q, tokenAlt, dbg) {
   }
   throw ultimo || new Error('Não consegui buscar músicas no Instagram.');
 }
-module.exports = { sincronizarPaginas, publicarAgendados, transcodificar, baixar, paginas, buscarAudio };
+module.exports = { _igVideo: igVideo, sincronizarPaginas, publicarAgendados, transcodificar, baixar, paginas, buscarAudio };
